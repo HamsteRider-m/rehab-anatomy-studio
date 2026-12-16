@@ -18,6 +18,7 @@ export type DepthLayer = 'superficial' | 'deep' | 'bone';
 export type SideCode = 'left' | 'right' | 'midline';
 
 export type ColorMode = 'anatobase' | 'natural' | 'xray';
+export type PoseMode = 'rest' | 'elevated';
 export type LayerFilter = 'all' | 'deep' | 'bones_only';
 
 export type SidebarTab =
@@ -73,6 +74,13 @@ export interface StructureRecord {
   actionsText?: string;
   innervation?: string;
   studyNote?: string;
+  bundleColorHex?: string;
+  bundleLabelZh?: string;
+  bundleOrder?: number;
+  partitionSourceMesh?: string;
+  schematicId?: string;
+  stretchCue?: string;
+  clinicalNote?: string;
   camera?: CameraTargetSpec;
 }
 
@@ -163,6 +171,8 @@ export interface HighlightSet {
   primaryBones: Set<string>;
   subBones: Set<string>;
   warningBones: Set<string>;
+  bundleColors?: Map<string, string>;
+  selectedBundleMesh?: string | null;
 }
 
 export interface LegendSpec {

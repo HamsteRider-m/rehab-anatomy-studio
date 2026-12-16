@@ -1,46 +1,229 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   ANATOMY_CATALOG,
   BONE_COUNT,
   COMPENSATION_CASES,
+  MINERAL_PALETTE,
   MOTION_LIBRARY,
   MUSCLE_COUNT,
   POSTURE_PATTERNS,
+  applyProceduralSubregionColors,
   auditPatternCoverage,
   getAttachmentBonesForMuscle,
   getMirrorMeshName,
+  getMultiBundleHighlightMap,
+  getPhysicalSplitDefinitions,
+  getPrimarySideAttachmentBones,
+  getProceduralSubregionLegend,
   getReverseLinksForStructure,
   getStructure,
+  hasProceduralSubregions,
+  isDuplicateMeshName,
   resolveCanonicalMeshName,
   searchAllAnatomy,
+  splitMonolithicMuscleGeometry,
 } from '../src/modules/anatomy-engine';
 
-describe('BodyExplorer 668-structure catalog & canonical mesh resolution', () => {
-  it('loads all 467 muscles/tendons and 201 bones with FMA conceptIds', () => {
-    expect(MUSCLE_COUNT).toBe(467);
-    expect(BONE_COUNT).toBe(201);
-    expect(ANATOMY_CATALOG.length).toBe(668);
+function triangleAt(x: number, y: number, z: number): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    x, y, z,
+    x + 0.0001, y, z,
+    x, y + 0.0001, z,
+  ], 3));
+  return geometry;
+}
+
+describe('Anatomy catalog, duplicate filtering, and canonical mesh resolution', () => {
+  it('loads 464 muscles/tendons and 200 unique bones, including sacrum and coccyx', () => {
+    expect(MUSCLE_COUNT).toBe(464);
+    expect(BONE_COUNT).toBe(200);
+    expect(ANATOMY_CATALOG.length).toBe(664);
     expect(ANATOMY_CATALOG.every((x) => x.conceptId.length > 0)).toBe(true);
+    expect(ANATOMY_CATALOG.some((x) => isDuplicateMeshName(x.meshName))).toBe(false);
+    expect(new Set(ANATOMY_CATALOG.map((x) => x.meshName)).size).toBe(ANATOMY_CATALOG.length);
+    expect(getStructure('sacrum')).toMatchObject({ nameZh: '骶骨', nameJa: '仙骨', curated: true });
+    expect(getStructure('coccyx')).toMatchObject({ nameZh: '尾骨', nameJa: '尾骨', curated: true });
   });
 
   it('resolves Three.js GLTFLoader underscore-sanitized names back to canonical names', () => {
     expect(resolveCanonicalMeshName('clavicular_part_of_right_pectoralis_major')).toBe(
       'clavicular part of right pectoralis major',
     );
-    expect(resolveCanonicalMeshName('left_gluteus_medius')).toBe('left gluteus medius');
+    expect(getStructure('anterior part of left gluteus medius')).not.toBeNull();
+    expect(resolveCanonicalMeshName('left_gluteus_medius')).toBe('anterior part of left gluteus medius');
     expect(resolveCanonicalMeshName('body_of_sternum')).toBe('body of sternum');
   });
 
-  it('supports bilateral mirroring and origin/insertion bone attachments', () => {
+  it('supports bilateral mirroring and side-prioritized origin/insertion attachments', () => {
     expect(getMirrorMeshName('left piriformis')).toBe('right piriformis');
+    expect(getMirrorMeshName('anterior part of left gluteus medius')).toBe('right gluteus medius');
     expect(getMirrorMeshName('manubrium')).toBeNull();
 
-    const pec = getStructure('clavicular part of right pectoralis major');
-    expect(pec).not.toBeNull();
-    const bones = getAttachmentBonesForMuscle(pec!, false);
-    expect(bones.originBones).toContain('right clavicle');
-    expect(bones.insertionBones).toContain('right humerus');
+    const pec = getStructure('clavicular part of right pectoralis major')!;
+    const bones = getAttachmentBonesForMuscle(pec, true);
+    expect(bones.originBones).toEqual(['right clavicle', 'left clavicle']);
+    expect(bones.insertionBones).toEqual(['right humerus', 'left humerus']);
+    expect(pec.originBonePatterns).toEqual(['clavicle']);
     expect(bones.originBones.some((b) => b.includes('eleventh rib'))).toBe(false);
+
+    const primary = getPrimarySideAttachmentBones(pec);
+    expect(primary.originBones).toEqual(['right clavicle']);
+    expect(primary.insertionBones).toEqual(['right humerus']);
+  });
+});
+
+describe('Physical muscle partitioning and mineral subregion colors', () => {
+  it('defines and physically splits every core muscle into independent triangle geometry', () => {
+    const expected = {
+      'left gluteus medius': ['anterior', 'middle', 'posterior'],
+      'left gluteus maximus': ['upper', 'lower'],
+      'left latissimus dorsi': ['upper thoracic', 'lateral costal', 'lower thoracolumbar'],
+      'left serratus anterior': ['upper', 'middle', 'lower'],
+    } as const;
+    for (const [source, labels] of Object.entries(expected)) {
+      const definitions = getPhysicalSplitDefinitions(source);
+      expect(definitions).toHaveLength(labels.length);
+      const positions: number[] = [];
+      definitions.forEach((definition, index) => {
+        expect(labels.some((label) => definition.meshName.startsWith(label))).toBe(true);
+        const t = [0.1, 0.5, 0.8][index] ?? 0.1;
+        const triangle = triangleAt(0, t, t);
+        positions.push(...Array.from(triangle.getAttribute('position').array));
+        triangle.dispose();
+      });
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      const parts = splitMonolithicMuscleGeometry(geometry, source);
+      expect([...parts.keys()], source).toEqual(definitions.map((definition) => definition.meshName));
+      for (const definition of definitions) {
+        const part = parts.get(definition.meshName)!;
+        expect(part.getAttribute('position').count).toBe(3);
+        expect(part.getAttribute('normal').count).toBe(3);
+        expect(part.index).toBeNull();
+        const record = getStructure(definition.meshName)!;
+        expect(record).toMatchObject({
+          partitionSourceMesh: source,
+          bundleColorHex: definition.colorHex,
+          bundleLabelZh: definition.bundleLabelZh,
+          bundleOrder: definition.bundleOrder,
+          schematicId: record.groupKey,
+        });
+        part.dispose();
+      }
+      geometry.dispose();
+    }
+    expect(splitMonolithicMuscleGeometry(triangleAt(0, 0, 0), 'left soleus').size).toBe(0);
+  });
+
+  it('writes clean procedural vertex colors and functional legends', () => {
+    for (const name of [
+      'rectus abdominis', 'external oblique', 'internal oblique', 'transversus abdominis',
+      'adductor magnus', 'vastus medialis', 'sternocleidomastoid', 'quadratus lumborum',
+      'temporalis', 'subscapularis', 'gluteus minimus', 'pectoralis minor',
+    ]) {
+      expect(hasProceduralSubregions(name)).toBe(true);
+      expect(getProceduralSubregionLegend(name).length).toBeGreaterThanOrEqual(2);
+      const geometry = triangleAt(0, 0, 0);
+      expect(applyProceduralSubregionColors(geometry, name)).toBe(true);
+      const colors = geometry.getAttribute('color');
+      expect(colors).toBeInstanceOf(THREE.Float32BufferAttribute);
+      expect(colors.count).toBe(3);
+      geometry.dispose();
+    }
+    expect(hasProceduralSubregions('left soleus')).toBe(false);
+    expect(applyProceduralSubregionColors(triangleAt(0, 0, 0), 'left soleus')).toBe(false);
+  });
+
+  it('builds one-sided or bilateral multi-bundle highlight maps for all 11 groups', () => {
+    const groups = [
+      'pectoralis_major', 'trapezius', 'deltoid', 'triceps_brachii', 'biceps_brachii',
+      'quadriceps', 'hamstrings', 'gluteus_medius', 'gluteus_maximus',
+      'latissimus_dorsi', 'serratus_anterior',
+    ];
+    for (const groupKey of groups) {
+      const record = ANATOMY_CATALOG.find((item) => item.groupKey === groupKey && item.side === 'left')!;
+      const unilateral = getMultiBundleHighlightMap(ANATOMY_CATALOG, record, false);
+      const bilateral = getMultiBundleHighlightMap(ANATOMY_CATALOG, record, true);
+      expect(unilateral.size).toBeGreaterThan(0);
+      expect(bilateral.size).toBe(unilateral.size * 2);
+      expect([...unilateral.keys()].every((name) => name.includes('left'))).toBe(true);
+    }
+  });
+});
+
+describe('Curated per-head and per-muscle anatomical integrity', () => {
+  it('keeps pectoral, trapezius, deltoid, biceps, and triceps attachments specific', () => {
+    expect(getStructure('ascending part of left trapezius')).toMatchObject({
+      originBonePatterns: ['thoracic vertebra'], insertionBonePatterns: ['scapula'], bundleColorHex: MINERAL_PALETTE.yanagi,
+    });
+    expect(getStructure('clavicular part of left deltoid')?.originBonePatterns).toEqual(['clavicle']);
+    expect(getStructure('long head of left triceps brachii')?.originBonePatterns).toEqual(['scapula']);
+    expect(getStructure('lateral head of left triceps brachii')?.originBonePatterns).toEqual(['humerus']);
+    expect(getStructure('medial head of left triceps brachii')?.originBonePatterns).toEqual(['humerus']);
+    expect(getStructure('short head of left biceps brachii')?.bundleColorHex).toBe(MINERAL_PALETTE.ainezumi);
+  });
+
+  it('separates quadriceps and hamstrings with clean labels and correct layers', () => {
+    expect(getStructure('left vastus medialis')).toMatchObject({ nameZh: '左股内侧肌', layer: 'superficial', groupKey: 'quadriceps' });
+    expect(getStructure('left vastus intermedius')).toMatchObject({ nameZh: '左股中间肌', layer: 'deep', groupKey: 'quadriceps' });
+    expect(getStructure('left semitendinosus')?.nameZh).toBe('左半腱肌');
+    expect(getStructure('left semimembranosus')?.nameZh).toBe('左半膜肌');
+    expect(getStructure('short head of left biceps femoris')).toMatchObject({
+      originBonePatterns: ['femur'], insertionBonePatterns: ['fibula'], bundleColorHex: MINERAL_PALETTE.karecha,
+    });
+  });
+
+  it('keeps adductor insertions, fibularis actions, and pronator origins distinct', () => {
+    expect(getStructure('left gracilis')?.insertionBonePatterns).toEqual(['tibia']);
+    expect(getStructure('left gracilis')?.layer).toBe('superficial');
+    for (const name of ['adductor longus', 'pectineus', 'adductor brevis', 'adductor magnus', 'adductor minimus']) {
+      const record = getStructure(`left ${name}`)!;
+      expect(record.insertionBonePatterns).toEqual(['femur']);
+      expect(record.layer).toBe(/longus|pectineus/.test(name) ? 'superficial' : 'deep');
+    }
+    expect(getStructure('left fibularis longus')?.insertionBonePatterns).toEqual(['first metatarsal', 'medial cuneiform']);
+    expect(getStructure('left fibularis tertius')?.actionsText).toContain('背屈');
+    expect(getStructure('left fibularis tertius')?.actionsText).not.toContain('跖屈');
+    expect(getStructure('left pronator quadratus')?.originBonePatterns).toEqual(['ulna']);
+    expect(getStructure('left pronator quadratus')?.actionsText).not.toContain('屈肘');
+  });
+
+  it('separates spinalis from semispinalis and backfills ontology and tendon metadata', () => {
+    expect(getStructure('left spinalis thoracis')?.groupKey).toBe('erector_spinae');
+    expect(getStructure('left semispinalis capitis')).toMatchObject({ groupKey: 'semispinalis', layer: 'deep', nameZh: '左半棘肌（头半棘肌）' });
+    expect(getStructure('left interspinalis thoracis')?.groupKey).not.toBe('erector_spinae');
+    expect(getStructure('left multifidus')).toBeNull();
+    expect(getStructure('left multifidus lumborum')).toMatchObject({ groupKey: 'multifidus', layer: 'deep', schematicId: 'erector_spinae' });
+    expect(getStructure('left multifidus lumborum')?.fmaId).not.toBe('');
+    expect(getStructure('left multifidus lumborum')?.originBonePatterns).toContain('sacrum');
+    for (const name of ['latissimus dorsi', 'rectus abdominis', 'internal oblique', 'transversus abdominis', 'quadratus lumborum', 'temporalis', 'iliotibial tract']) {
+      expect(getStructure(`left ${name}`)?.fmaId).not.toBe('');
+    }
+    expect(getStructure('left superficial part of masseter')?.fmaId).not.toBe('');
+    expect(getStructure('left tensor fasciae latae')?.isTendon).toBe(false);
+    for (const [mesh, nameZh, schematicId] of [
+      ['left gemellus superior', '左上孖肌', 'hip_deep_rotators'],
+      ['left gemellus inferior', '左下孖肌', 'hip_deep_rotators'],
+      ['left tibialis posterior', '左胫骨后肌', 'calf_arch'],
+      ['left calcaneal tendon', '左跟腱', 'calf_arch'],
+    ] as const) {
+      expect(getStructure(mesh)).toMatchObject({ nameZh, schematicId, curated: true });
+    }
+  });
+
+  it('connects sacral origins and assigns schematic IDs to Tier-1 muscle groups', () => {
+    expect(getStructure('lower part of left gluteus maximus')?.originBonePatterns).toEqual(['sacrum', 'coccyx']);
+    for (const name of ['piriformis', 'spinalis thoracis', 'iliacus']) {
+      expect(getStructure(`left ${name}`)?.originBonePatterns).toContain('sacrum');
+    }
+    const tierOne = [
+      'pectoralis_major', 'deltoid', 'trapezius', 'latissimus_dorsi', 'rectus_abdominis',
+      'gluteus_medius', 'gluteus_maximus', 'quadriceps', 'hamstrings', 'biceps_brachii',
+      'triceps_brachii', 'serratus_anterior', 'hip_adductors', 'fibularis', 'pronators',
+    ];
+    expect(tierOne.every((group) => ANATOMY_CATALOG.filter((item) => item.groupKey === group).every((item) => Boolean(item.schematicId)))).toBe(true);
   });
 });
 
@@ -61,13 +244,11 @@ describe('P0 Kinesiology data integrity (47 motions, 10 postures, 8 compensation
   it('provides 3D vector arrows on motions, postures, and compensation cases', () => {
     expect(MOTION_LIBRARY.every((m) => (m.arrows?.length ?? 0) > 0)).toBe(true);
     expect(POSTURE_PATTERNS.every((p) => p.arrows.length > 0)).toBe(true);
-    expect(COMPENSATION_CASES.every((c) => c.idealArrows.length > 0 && c.compensationArrows.length > 0)).toBe(
-      true,
-    );
+    expect(COMPENSATION_CASES.every((c) => c.idealArrows.length > 0 && c.compensationArrows.length > 0)).toBe(true);
   });
 
   it('supports bidirectional reverse lookup from muscle and symptom keywords', () => {
-    const gluteMed = getStructure('left gluteus medius')!;
+    const gluteMed = getStructure('anterior part of left gluteus medius')!;
     const links = getReverseLinksForStructure(gluteMed);
     expect(links.asAgonistMotions.some((m) => m.id === 'hip-abduction')).toBe(true);
     expect(links.asWeakPostures.some((p) => p.id === 'knee-valgus-hip-ir')).toBe(true);
