@@ -4,6 +4,18 @@ All notable changes to **Rehab Anatomy Studio** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses Semantic Versioning.
 
+## [0.3.1] - 2026-12-17
+
+### Changed
+- **Vector-Smooth Functional Bundle Partitioning (Option A Shader + Raycast Routing)**: Replaced centroid triangle splitting (`toNonIndexed()` + `computeVertexNormals()`) with uncut smooth GLB meshes paired with derivative anti-aliased (`fwidth`) Fragment Shader bundle fills, `0.80px` warm-ink vector dividers (automatically disabled when dimmed), and `worldToLocal` coordinate-based sub-bundle raycast routing (`getSplitShaderSpec`, `resolveSplitBundleAtLocalPoint`).
+- **Fragment Shader Procedural Subregions**: Migrated all 12 procedural subregion groups (including `rectus abdominis` tendinous intersections, oblique/transversus aponeuroses, `vastus medialis` VML/VMO, and `adductor magnus`) from per-vertex hard thresholds to `fwidth()` vector-anti-aliased Fragment Shader bands active in both overview and single-muscle focus modes.
+- **3D/2D Contour & Anti-Aliasing Calibration**: Upgraded Pass 2 ID buffer supersampling (`>= 1.5x–2x`), expanded the `maxFlag` ring to prevent outer-stroke clipping, replaced the square 3×3 Sobel kernel with a circular 12-tap weighted coverage kernel, disabled low-threshold `normalEdge` creases and dimmed contact AO, added high-density joint attenuation, softened same-hue fiber-flow lines (`0.14` active / `0.10` resting), and converged 3D outline weights (`1.25 / 0.95 / 0.85 / 0.75 / 0.65 px`) to harmonize with the 2D origami-ribbon schematics.
+
+### Fixed
+- **Anterior Abdominal Wall Clearance & Midline Closure**: Hid unselected deep interpenetrating anterior muscles (`internal oblique`, `transversus abdominis`, `transversus thoracis`) in default view, applied deterministic anterior-to-posterior layer offsets + mirrored `polygonOffset` across Pass 1 and Pass 2, closed the linea alba midline gap cleanly with an anterior-view dorsal bone raycast guard (0 dorsal spine/sacrum pierce-throughs), and auto-retracted overlying obliques whenever `rectus abdominis` or deeper abdominal layers are selected.
+- **Dimmed Context Denoising & Opacity Ghosting**: Assigned unified Pass 2 silhouette group IDs to dimmed context muscles and unselected bones, zeroed dimmed cavity/fiber/tendon cues, and fixed default `muscleOpacity` (`0.92` → `1.0`) and `skeletonOpacity` (`0.96` → `1.0`) with strict `depthWrite = !transparent`.
+- **Bilateral Pectoralis Major & Latissimus Dorsi Layering**: Applied symmetric depth offsets and active clearance so bilateral green abdominal heads of pectoralis major render continuously without isolated islands, eliminated blue sternocostal charcoal smudges, and prevented dorsal midline cutouts on highlighted latissimus dorsi.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added
