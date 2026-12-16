@@ -102,16 +102,18 @@ const COLOR_BENGARA_PEAK = new THREE.Color('#CE6454'); // Subtle motion contract
 const COLOR_AINEZUMI = new THREE.Color('#6B849E');     // Sub / synergist muscle
 const COLOR_KARECHA = new THREE.Color('#B89362');      // Antagonist / warning muscle & bone
 
-const COLOR_BONE_BASE = new THREE.Color('#E3DDD1');    // Lit #E3DDD1, shade #D4CCC0
+const COLOR_BONE_BASE = new THREE.Color('#E3DAC8');    // Warm sculpted bone ivory
+const COLOR_BONE_CARTILAGE = new THREE.Color('#D8D6CE'); // Cool pale pearl costal cartilage
 const COLOR_BONE_PRIMARY = new THREE.Color('#C26F61'); // Distinct terracotta highlight when bone is directly selected
 const COLOR_BONE_SUB = new THREE.Color('#C9BEAD');     // Subtle warm attachment bone highlight
 
-const COLOR_MUSCLE_REST = new THREE.Color('#D7CEC2');    // Resting monograph muscle
-const COLOR_MUSCLE_NATURAL = new THREE.Color('#C7978D'); // Natural mineral rose-clay
-const COLOR_MUSCLE_TENDON = new THREE.Color('#F2ECE0');  // Flat tendon
-const COLOR_MUSCLE_DIMMED = new THREE.Color('#ECE6DA');  // Opaque Washi-tinted context muscle
+const COLOR_MUSCLE_REST = new THREE.Color('#C89286');    // Resting sculpted anatomical rose-terracotta
+const COLOR_MUSCLE_NATURAL = new THREE.Color('#BF7E72'); // Deep natural anatomical terracotta
+const COLOR_MUSCLE_TENDON = new THREE.Color('#F1EAE0');  // Sculpted pale ivory tendon / aponeurosis
+const COLOR_MUSCLE_TENDON_DIM = new THREE.Color('#E8E1D4'); // Dimmed sculpted tendon
+const COLOR_MUSCLE_DIMMED = new THREE.Color('#DED5C6');  // Warm sculpted plaster-sandstone context muscle
 const COLOR_INK = new THREE.Color('#231F1B');            // Warm monograph ink (linearized by THREE.Color)
-const COLOR_CAVITY = new THREE.Color('#3A3128');         // Warm cavity accent (linearized by THREE.Color)
+const COLOR_CAVITY = new THREE.Color('#3B2F27');         // Warm earthy cavity AO tint (linearized by THREE.Color)
 
 const DIMMED_MUSCLE_GROUP_ID = new THREE.Vector2(254 / 255, 255 / 255);
 const DIMMED_BONE_GROUP_ID = new THREE.Vector2(253 / 255, 255 / 255);
@@ -183,32 +185,32 @@ const CONTOUR_POST_FRAGMENT_SHADER = /* glsl */ `
       return;
     }
 
-    // 3D/2D Aligned Warm Ink Outlines:
-    // > 0.90 = selected/hovered       (1.25px, #231F1B, 0.90)
-    // > 0.74 = active muscle          (0.95px, #231F1B, 0.84)
-    // > 0.62 = resting muscle         (0.85px, #6E655B, 0.55)
-    // > 0.40 = dimmed context muscle  (0.75px, #9E9486, 0.48)
-    // else   = bone                   (0.65px, #A69D90, 0.42)
-    float linePx = 0.65;
-    vec3 inkColor = vec3(0.651, 0.616, 0.565); // #A69D90
-    float inkAlpha = 0.42;
+    // 3D/2D Aligned Warm Ink Outlines tuned for sculpted volumetric meshes:
+    // > 0.90 = selected/hovered       (1.20px, #231F1B, 0.86)
+    // > 0.74 = active muscle          (0.90px, #231F1B, 0.78)
+    // > 0.62 = resting muscle         (0.65px, #6E655B, 0.36)
+    // > 0.40 = dimmed context muscle  (0.75px, #8C8275, 0.44)
+    // else   = bone                   (0.60px, #9E9486, 0.36)
+    float linePx = 0.60;
+    vec3 inkColor = vec3(0.620, 0.580, 0.525); // #9E9486
+    float inkAlpha = 0.36;
 
     if (maxFlag > 0.90) {
-      linePx = 1.25;
+      linePx = 1.20;
       inkColor = vec3(0.137, 0.122, 0.106); // #231F1B
-      inkAlpha = 0.90;
+      inkAlpha = 0.86;
     } else if (maxFlag > 0.74) {
-      linePx = 0.95;
+      linePx = 0.90;
       inkColor = vec3(0.137, 0.122, 0.106); // #231F1B
-      inkAlpha = 0.84;
+      inkAlpha = 0.78;
     } else if (maxFlag > 0.62) {
-      linePx = 0.85;
+      linePx = 0.65;
       inkColor = vec3(0.431, 0.396, 0.357); // #6E655B
-      inkAlpha = 0.55;
+      inkAlpha = 0.36;
     } else if (maxFlag > 0.40) {
       linePx = 0.75;
-      inkColor = vec3(0.620, 0.580, 0.525); // #9E9486
-      inkAlpha = 0.48;
+      inkColor = vec3(0.549, 0.510, 0.459); // #8C8275
+      inkAlpha = 0.44;
     }
 
     // Smooth circular 12-tap weighted coverage kernel
@@ -274,7 +276,7 @@ const CONTOUR_POST_FRAGMENT_SHADER = /* glsl */ `
       aoMask = smoothstep(0.0, 2.5, contactHits);
     }
 
-    col = mix(col, vec3(0.227, 0.192, 0.157), aoMask * 0.10);
+    col = mix(col, vec3(0.227, 0.192, 0.157), aoMask * 0.08);
     col = mix(col, inkColor, clamp(idEdge, 0.0, 1.0) * inkAlpha);
 
     gl_FragColor = vec4(col, 1.0);
@@ -282,13 +284,11 @@ const CONTOUR_POST_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 interface MuscleNprUniforms {
-  uFiberOpacity: { value: number };
-  uTendonMix: { value: number };
-  uCavityStrength: { value: number };
+  uTendonStrength: { value: number };
+  uAoStrength: { value: number };
+  uRimStrength: { value: number };
   uBoxMin: { value: THREE.Vector3 };
   uBoxMax: { value: THREE.Vector3 };
-  uFiberAxis: { value: THREE.Vector3 };
-  uFiberScale: { value: number };
   uSplitMode: { value: number };
   uSplitAxis: { value: THREE.Vector3 };
   uSplitCuts: { value: THREE.Vector2 };
@@ -305,14 +305,13 @@ interface MeshEntry {
   mesh: THREE.Mesh;
   kind: 'muscle' | 'bone';
   name: string;
-  material: THREE.MeshToonMaterial;
+  material: THREE.MeshStandardMaterial;
   idNormalMat: THREE.ShaderMaterial;
   nprUniforms: MuscleNprUniforms | null;
   splitSpec: SplitShaderSpec | null;
   subregionSpec: SubregionShaderSpec | null;
   sourceBBox: THREE.Box3;
   ownIdRG: THREE.Vector2;
-  basePositionY: number;
 }
 
 declare global {
@@ -351,35 +350,16 @@ function createTwoStepGradientMap(darkValue: number): THREE.DataTexture {
   return tex;
 }
 
-function createMuscleToonMaterial(
+function createSculptedMuscleMaterial(
   sourceBBox: THREE.Box3,
-  gradientMap: THREE.DataTexture,
-): { material: THREE.MeshToonMaterial; uniforms: MuscleNprUniforms } {
-  const size = new THREE.Vector3();
-  sourceBBox.getSize(size);
-
-  const fiberAxis = new THREE.Vector3(0, 0, 1);
-  if (size.x >= size.y && size.x >= size.z) {
-    fiberAxis.set(1, 0, 0);
-  } else if (size.y >= size.x && size.y >= size.z) {
-    fiberAxis.set(0, 1, 0);
-  }
-  const maxExtent = Math.max(size.x, size.y, size.z, 0.001);
-  const perpExtent = Math.max(
-    fiberAxis.x > 0.5 ? Math.max(size.y, size.z) : fiberAxis.y > 0.5 ? Math.max(size.x, size.z) : Math.max(size.x, size.y),
-    maxExtent * 0.2,
-    0.001,
-  );
-  const fiberScale = 14.0 / perpExtent;
-
+  hasSculptAttr: boolean,
+): { material: THREE.MeshStandardMaterial; uniforms: MuscleNprUniforms } {
   const nprUniforms: MuscleNprUniforms = {
-    uFiberOpacity: { value: 0.10 },
-    uTendonMix: { value: 0.10 },
-    uCavityStrength: { value: 0.06 },
+    uTendonStrength: { value: 0.72 },
+    uAoStrength: { value: 0.85 },
+    uRimStrength: { value: 0.08 },
     uBoxMin: { value: sourceBBox.min.clone() },
     uBoxMax: { value: sourceBBox.max.clone() },
-    uFiberAxis: { value: fiberAxis },
-    uFiberScale: { value: fiberScale },
     uSplitMode: { value: 0 },
     uSplitAxis: { value: new THREE.Vector3(0, 1, 0) },
     uSplitCuts: { value: new THREE.Vector2(0.5, 2.0) },
@@ -392,21 +372,21 @@ function createMuscleToonMaterial(
     uCavityLinear: { value: COLOR_CAVITY.clone() },
   };
 
-  const material = new THREE.MeshToonMaterial({
+  const material = new THREE.MeshStandardMaterial({
     color: COLOR_MUSCLE_REST.clone(),
-    gradientMap,
+    roughness: 0.92,
+    metalness: 0.0,
     side: THREE.DoubleSide,
   });
 
-  material.customProgramCacheKey = () => 'plan-a-muscle-toon-npr-v2';
+  material.customProgramCacheKey = () =>
+    hasSculptAttr ? 'zanatomy-sculpted-muscle-v1' : 'zanatomy-sculpted-muscle-plain-v1';
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uFiberOpacity = nprUniforms.uFiberOpacity;
-    shader.uniforms.uTendonMix = nprUniforms.uTendonMix;
-    shader.uniforms.uCavityStrength = nprUniforms.uCavityStrength;
+    shader.uniforms.uTendonStrength = nprUniforms.uTendonStrength;
+    shader.uniforms.uAoStrength = nprUniforms.uAoStrength;
+    shader.uniforms.uRimStrength = nprUniforms.uRimStrength;
     shader.uniforms.uBoxMin = nprUniforms.uBoxMin;
     shader.uniforms.uBoxMax = nprUniforms.uBoxMax;
-    shader.uniforms.uFiberAxis = nprUniforms.uFiberAxis;
-    shader.uniforms.uFiberScale = nprUniforms.uFiberScale;
     shader.uniforms.uSplitMode = nprUniforms.uSplitMode;
     shader.uniforms.uSplitAxis = nprUniforms.uSplitAxis;
     shader.uniforms.uSplitCuts = nprUniforms.uSplitCuts;
@@ -423,9 +403,11 @@ function createMuscleToonMaterial(
         '#include <common>',
         /* glsl */ `
         #include <common>
+        ${hasSculptAttr ? '#ifndef USE_COLOR\nattribute vec4 color;\n#endif' : ''}
         varying vec3 vNprObjPos;
         varying vec3 vNprViewNormal;
         varying vec3 vNprViewDir;
+        varying vec2 vSculptMask;
         `,
       )
       .replace(
@@ -435,6 +417,7 @@ function createMuscleToonMaterial(
         vNprObjPos = position;
         vNprViewNormal = normalize(normalMatrix * objectNormal);
         vNprViewDir = normalize(-mvPosition.xyz);
+        vSculptMask = ${hasSculptAttr ? 'color.rg' : 'vec2(0.0, 1.0)'};
         `,
       );
 
@@ -443,13 +426,11 @@ function createMuscleToonMaterial(
         '#include <common>',
         /* glsl */ `
         #include <common>
-        uniform float uFiberOpacity;
-        uniform float uTendonMix;
-        uniform float uCavityStrength;
+        uniform float uTendonStrength;
+        uniform float uAoStrength;
+        uniform float uRimStrength;
         uniform vec3 uBoxMin;
         uniform vec3 uBoxMax;
-        uniform vec3 uFiberAxis;
-        uniform float uFiberScale;
         uniform float uSplitMode;
         uniform vec3 uSplitAxis;
         uniform vec2 uSplitCuts;
@@ -463,6 +444,7 @@ function createMuscleToonMaterial(
         varying vec3 vNprObjPos;
         varying vec3 vNprViewNormal;
         varying vec3 vNprViewDir;
+        varying vec2 vSculptMask;
 
         float nprSafeFwidth(float v) {
           #if defined(GL_OES_standard_derivatives) || __VERSION__ >= 300
@@ -493,19 +475,6 @@ function createMuscleToonMaterial(
             }
             splitCol = c;
             divMask = max(d1, d2);
-          } else if (uSplitMode > 1.5 && uSplitMode < 2.5) {
-            float tz = tNorm.z;
-            float fw = nprSafeFwidth(tz);
-            float hw = 0.024;
-            float minB = min(abs(tz - 0.34), min(abs(tz - 0.56), abs(tz - 0.77)));
-            float tendonMask = 1.0 - smoothstep(hw - fw * 0.75, hw + fw * 0.75, minB);
-            splitCol = mix(uBundleColor0, uBundleColor1, tendonMask);
-            divMask = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(minB - hw));
-          } else if (uSplitMode > 2.5 && uSplitMode < 3.5) {
-            float fw = nprSafeFwidth(medialRatio);
-            float m = smoothstep(0.30 - fw * 0.75, 0.30 + fw * 0.75, medialRatio);
-            splitCol = mix(uBundleColor1, uBundleColor0, m);
-            divMask = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(medialRatio - 0.30));
           } else if (uSplitMode > 3.5 && uSplitMode < 4.5) {
             float fw = nprSafeFwidth(tNorm.y);
             float m = smoothstep(0.52 - fw * 0.75, 0.52 + fw * 0.75, tNorm.y);
@@ -578,62 +547,94 @@ function createMuscleToonMaterial(
         /* glsl */ `
         #include <color_fragment>
         float nprDividerMask = 0.0;
+        vec3 bellyCol = diffuseColor.rgb;
         if (uSplitMode > 0.5) {
           vec3 splitCol;
           computeSplitAndDivider(splitCol, nprDividerMask);
-          diffuseColor.rgb *= splitCol;
+          bellyCol = splitCol;
         }
+        float tendonMask = smoothstep(0.08, 0.92, vSculptMask.x);
+        diffuseColor.rgb = mix(bellyCol, uTendonLinear, tendonMask * uTendonStrength);
+        if (uSplitMode > 0.5 && uSplitMode < 1.5) {
+          nprDividerMask *= (1.0 - tendonMask * 0.85);
+        }
+        float aoVal = mix(1.0, clamp(vSculptMask.y, 0.52, 1.0), uAoStrength);
+        diffuseColor.rgb = mix(diffuseColor.rgb * uCavityLinear, diffuseColor.rgb, aoVal);
         `,
       )
       .replace(
         '#include <colorspace_fragment>',
         /* glsl */ `
         #include <colorspace_fragment>
-
-        // 1. Subtle flat-tendon transition (linear space) near distal attachment extremes
-        if (uTendonMix > 0.001) {
-          float axisMin = dot(uBoxMin, uFiberAxis);
-          float axisMax = dot(uBoxMax, uFiberAxis);
-          float axisSpan = max(axisMax - axisMin, 0.0001);
-          float tAxis = clamp((dot(vNprObjPos, uFiberAxis) - axisMin) / axisSpan, 0.0, 1.0);
-          float tendonMask = smoothstep(0.14, 0.0, tAxis) + smoothstep(0.86, 1.0, tAxis);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, uTendonLinear, clamp(tendonMask, 0.0, 1.0) * uTendonMix);
-        }
-
-        // 2. Subtle same-hue procedural 0-UV fiber-flow lines with derivative anti-aliasing
-        if (uFiberOpacity > 0.001) {
-          vec3 upRef = abs(uFiberAxis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-          vec3 perpA = normalize(cross(uFiberAxis, upRef));
-          vec3 perpB = cross(uFiberAxis, perpA);
-          float fiberCoord = dot(vNprObjPos, perpA) + dot(vNprObjPos, perpB) * 0.62;
-          float phase = fiberCoord * uFiberScale;
-          #if defined(GL_OES_standard_derivatives) || __VERSION__ >= 300
-            float fw = max(fwidth(phase), 0.001);
-          #else
-            float fw = 0.08;
-          #endif
-          float aaFade = 1.0 - smoothstep(0.45, 0.95, fw);
-          float distToLine = abs(fract(phase + 0.5) - 0.5);
-          float lineMask = (1.0 - smoothstep(0.038, 0.038 + fw * 1.15, distToLine)) * aaFade;
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 0.74, lineMask * uFiberOpacity);
-        }
-
-        // 3. Subtle warm cavity/rim depth cue (linear space) for overlapping layers
-        if (uCavityStrength > 0.001) {
+        if (uRimStrength > 0.001) {
           float ndotv = clamp(abs(dot(normalize(vNprViewNormal), normalize(vNprViewDir))), 0.0, 1.0);
-          float rimCavity = pow(1.0 - ndotv, 2.2);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, uCavityLinear, rimCavity * uCavityStrength);
+          float rimCurve = pow(1.0 - ndotv, 2.4);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 0.84, rimCurve * uRimStrength);
         }
-
-        // 4. Crisp fwidth vector bundle / subregion divider line (active meshes only)
         if (uShowBundleDividers > 0.5 && nprDividerMask > 0.001) {
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkLinear, clamp(nprDividerMask, 0.0, 1.0) * 0.86 * uShowBundleDividers);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkLinear, clamp(nprDividerMask, 0.0, 1.0) * 0.84 * uShowBundleDividers);
         }
         `,
       );
   };
 
   return { material, uniforms: nprUniforms };
+}
+
+function createSculptedBoneMaterial(hasSculptAttr: boolean): THREE.MeshStandardMaterial {
+  const material = new THREE.MeshStandardMaterial({
+    color: COLOR_BONE_BASE.clone(),
+    roughness: 0.88,
+    metalness: 0.0,
+    side: THREE.DoubleSide,
+  });
+
+  material.customProgramCacheKey = () =>
+    hasSculptAttr ? 'zanatomy-sculpted-bone-v1' : 'zanatomy-sculpted-bone-plain-v1';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uCartilageLinear = { value: COLOR_BONE_CARTILAGE.clone() };
+    shader.uniforms.uCavityLinear = { value: COLOR_CAVITY.clone() };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        ${hasSculptAttr ? '#ifndef USE_COLOR\nattribute vec4 color;\n#endif' : ''}
+        varying vec2 vBoneSculptMask;
+        `,
+      )
+      .replace(
+        '#include <project_vertex>',
+        /* glsl */ `
+        #include <project_vertex>
+        vBoneSculptMask = ${hasSculptAttr ? 'color.rg' : 'vec2(0.0, 1.0)'};
+        `,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `
+        #include <common>
+        uniform vec3 uCartilageLinear;
+        uniform vec3 uCavityLinear;
+        varying vec2 vBoneSculptMask;
+        `,
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        #include <color_fragment>
+        float cartMask = smoothstep(0.15, 0.85, vBoneSculptMask.x);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uCartilageLinear, cartMask * 0.55);
+        float boneAo = mix(1.0, clamp(vBoneSculptMask.y, 0.52, 1.0), 0.78);
+        diffuseColor.rgb = mix(diffuseColor.rgb * uCavityLinear, diffuseColor.rgb, boneAo);
+        `,
+      );
+  };
+
+  return material;
 }
 
 function createIdNormalMaterial(ownIdRG: THREE.Vector2, initialFlag: number): THREE.ShaderMaterial {
@@ -864,11 +865,13 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
       left: isSideActive('left', 'transversus abdominis'),
       right: isSideActive('right', 'transversus abdominis'),
     };
-    const hasActivePectoralisMajor =
-      isSideActive('left', 'pectoralis major') || isSideActive('right', 'pectoralis major');
+    const retractGluteDeep = {
+      left: isSideActive('left', 'gluteus medius') || isSideActive('left', 'gluteus minimus'),
+      right: isSideActive('right', 'gluteus medius') || isSideActive('right', 'gluteus minimus'),
+    };
 
     for (const entry of entries) {
-      const { mesh, kind, name, material, idNormalMat, nprUniforms, splitSpec, subregionSpec, ownIdRG, basePositionY } = entry;
+      const { mesh, kind, name, material, idNormalMat, nprUniforms, splitSpec, subregionSpec, ownIdRG } = entry;
       const rec = CATALOG_BY_MESH.get(splitSpec ? splitSpec.bundles[0].meshName : name);
       const isTendon = rec?.isTendon ?? false;
 
@@ -978,6 +981,15 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
               mesh.visible = false;
               continue;
             }
+            if (
+              (name.includes('gluteus maximus') ||
+                name.includes('iliotibial tract') ||
+                name.includes('tensor fasciae latae')) &&
+              retractGluteDeep[side]
+            ) {
+              mesh.visible = false;
+              continue;
+            }
           }
         }
       }
@@ -1036,7 +1048,7 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
           kindFlag = isSelected ? 1.0 : 0.80;
         }
       } else if (isPrimaryMuscle) {
-        if (subregionSpec) {
+        if (subregionSpec && subregionSpec.kindCode >= 4) {
           scratchColor.copy(COLOR_WHITE);
           activeSplitMode = subregionSpec.kindCode;
           showDividers = 1.0;
@@ -1046,7 +1058,11 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
               bundleScratch[ci].offsetHSL(0, 0, 0.04);
             }
           }
+        } else if (subregionSpec && subregionSpec.kindCode === 3) {
+          // Obliques / transversus use Z-Anatomy's sculpted anterior aponeurosis via COLOR_0.r
+          scratchColor.set(subregionSpec.colors[0]);
         } else {
+          // Rectus abdominis uses Z-Anatomy's real 3D sculpted tendinous intersections via COLOR_0.r
           scratchColor.copy(activeBengara);
         }
         targetOpacity = 1.0;
@@ -1137,35 +1153,16 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
         idNormalMat.uniforms.uIdRG.value.copy(ownIdRG);
       }
 
-      // Dynamic active depth clearance to prevent overlap cutouts on highlighted layers
+      // Subtle polygonOffset on highlighted muscles only (zero meter-scale position hacks)
       if (kind === 'muscle') {
-        if (name.includes('latissimus dorsi')) {
-          const lift = isHighlighted || isSelected ? 5.2 : 0.0;
-          mesh.position.y = basePositionY + lift;
-          const activeOffset = lift > 0 ? -3.0 : 0.0;
-          material.polygonOffset = lift > 0;
-          material.polygonOffsetFactor = activeOffset;
-          material.polygonOffsetUnits = activeOffset;
-          idNormalMat.polygonOffset = lift > 0;
-          idNormalMat.polygonOffsetFactor = activeOffset;
-          idNormalMat.polygonOffsetUnits = activeOffset;
-        } else if (name.includes('gluteus medius')) {
-          const lift = isHighlighted || isSelected ? 1.6 : 0.0;
-          mesh.position.y = basePositionY + lift;
-          const activeOffset = lift > 0 ? -2.5 : 0.0;
-          material.polygonOffset = lift > 0;
-          material.polygonOffsetFactor = activeOffset;
-          material.polygonOffsetUnits = activeOffset;
-          idNormalMat.polygonOffset = lift > 0;
-          idNormalMat.polygonOffsetFactor = activeOffset;
-          idNormalMat.polygonOffsetUnits = activeOffset;
-        } else if (name.includes('external oblique')) {
-          // Recede slightly when pectoralis major is highlighted so abdominal pec head stays island-free
-          mesh.position.y = basePositionY + (hasActivePectoralisMajor && !isHighlighted ? 2.8 : 0.0);
-        } else if (name.includes('rectus abdominis')) {
-          // Sit cleanly behind external oblique at rest; return to anatomical plane when selected
-          mesh.position.y = basePositionY + (isHighlighted || isSelected ? -4.5 : 0.0);
-        }
+        const useActiveOffset = isHighlighted || isSelected;
+        const offsetVal = useActiveOffset ? -1.0 : 0.0;
+        material.polygonOffset = useActiveOffset;
+        material.polygonOffsetFactor = offsetVal;
+        material.polygonOffsetUnits = offsetVal;
+        idNormalMat.polygonOffset = useActiveOffset;
+        idNormalMat.polygonOffsetFactor = offsetVal;
+        idNormalMat.polygonOffsetUnits = offsetVal;
       }
 
       if (nprUniforms) {
@@ -1185,18 +1182,22 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
           nprUniforms.uBundleColor2.value.copy(bundleScratch[2]);
         }
 
+        const aoScale = showFiberLines ? 1.0 : 0.72;
         if (isDimmedContext) {
-          nprUniforms.uCavityStrength.value = 0.0;
-          nprUniforms.uFiberOpacity.value = 0.0;
-          nprUniforms.uTendonMix.value = 0.0;
+          nprUniforms.uTendonLinear.value.copy(COLOR_MUSCLE_TENDON_DIM);
+          nprUniforms.uTendonStrength.value = 0.50;
+          nprUniforms.uAoStrength.value = 0.80 * aoScale;
+          nprUniforms.uRimStrength.value = 0.06;
         } else if (isHighlighted) {
-          nprUniforms.uCavityStrength.value = 0.08;
-          nprUniforms.uFiberOpacity.value = showFiberLines && !isTendon ? 0.14 : 0.0;
-          nprUniforms.uTendonMix.value = activeSplitMode > 0 || isTendon ? 0.0 : 0.14;
+          nprUniforms.uTendonLinear.value.copy(COLOR_MUSCLE_TENDON);
+          nprUniforms.uTendonStrength.value = isTendon ? 0.95 : 0.92;
+          nprUniforms.uAoStrength.value = 0.88 * aoScale;
+          nprUniforms.uRimStrength.value = 0.10;
         } else {
-          nprUniforms.uCavityStrength.value = 0.06;
-          nprUniforms.uFiberOpacity.value = showFiberLines && !isTendon ? 0.10 : 0.0;
-          nprUniforms.uTendonMix.value = isTendon ? 0.0 : 0.10;
+          nprUniforms.uTendonLinear.value.copy(COLOR_MUSCLE_TENDON);
+          nprUniforms.uTendonStrength.value = isTendon ? 0.95 : 0.72;
+          nprUniforms.uAoStrength.value = 0.84 * aoScale;
+          nprUniforms.uRimStrength.value = 0.08;
         }
       }
     }
@@ -1355,9 +1356,6 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
     const postQuad = new THREE.Mesh(postQuadGeo, postQuadMat);
     postScene.add(postQuad);
 
-    const muscleGradientMap = createTwoStepGradientMap(222);
-    const boneGradientMap = createTwoStepGradientMap(235);
-
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
@@ -1372,15 +1370,24 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
     };
     controls.addEventListener('start', cancelGlide);
 
-    // Soft shadowless monograph lighting calibrated for Three.js r155+ PI diffuse normalization
-    // Total irradiance ~PI so lit faces match Plan A hex albedos 1:1 with gentle 13% toon shade
-    const hemi = new THREE.HemisphereLight(0xfffdf7, 0xe5ddd0, 2.38);
+    // 3-Point Volumetric Medical-Atlas Studio Lighting (matte sculptural depth without specular glare)
+    const hemi = new THREE.HemisphereLight(0xfffdf8, 0xb8ada0, 1.15);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfffbf2, 1.05);
-    key.position.set(2.2, 3.0, 4.0);
+    const key = new THREE.DirectionalLight(0xfffaf0, 1.55);
+    key.position.set(2.4, 3.6, 3.8);
     key.castShadow = false;
     scene.add(key);
+
+    const fill = new THREE.DirectionalLight(0xebf1f7, 0.62);
+    fill.position.set(-3.2, 1.4, 2.2);
+    fill.castShadow = false;
+    scene.add(fill);
+
+    const rim = new THREE.DirectionalLight(0xfff4e4, 0.92);
+    rim.position.set(-1.6, 2.4, -3.6);
+    rim.castShadow = false;
+    scene.add(rim);
 
     const bodyRoot = new THREE.Group();
     scene.add(bodyRoot);
@@ -1564,43 +1571,7 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
             const sourceBBox = mesh.geometry.boundingBox
               ? mesh.geometry.boundingBox.clone()
               : new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
-
-            // Close linea alba midline gap cleanly while preserving smooth indexed normals
-            if (
-              kind === 'muscle' &&
-              (name === 'left rectus abdominis' ||
-                name === 'right rectus abdominis' ||
-                name === 'left external oblique' ||
-                name === 'right external oblique')
-            ) {
-              const posAttr = mesh.geometry.getAttribute('position');
-              if (posAttr) {
-                const isExternal = name.includes('external oblique');
-                const fallbackSign = name.startsWith('left') ? 1 : -1;
-                const innerPull = isExternal ? 9.2 : 9.0;
-                const outerFade = isExternal ? 13.5 : 12.5;
-                const targetMid = isExternal ? -0.35 : 0.45;
-                for (let vi = 0; vi < posAttr.count; vi += 1) {
-                  const vx = posAttr.getX(vi);
-                  const ax = Math.abs(vx);
-                  if (ax < outerFade) {
-                    const sign = vx === 0 ? fallbackSign : Math.sign(vx);
-                    let nextX: number;
-                    if (ax <= innerPull) {
-                      nextX = sign * targetMid;
-                    } else {
-                      const t = (ax - innerPull) / (outerFade - innerPull);
-                      const smooth = t * t * (3 - 2 * t);
-                      nextX = sign * (targetMid + (outerFade - targetMid) * smooth);
-                    }
-                    posAttr.setX(vi, nextX);
-                  }
-                }
-                posAttr.needsUpdate = true;
-                mesh.geometry.computeBoundingBox();
-                mesh.geometry.computeBoundingSphere();
-              }
-            }
+            const hasSculptAttr = Boolean(mesh.geometry.getAttribute('color'));
 
             const meshId = nextMeshId++;
             const ownIdRG = new THREE.Vector2(
@@ -1609,43 +1580,8 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
             );
 
             if (kind === 'muscle') {
-              const { material, uniforms } = createMuscleToonMaterial(sourceBBox, muscleGradientMap);
+              const { material, uniforms } = createSculptedMuscleMaterial(sourceBBox, hasSculptAttr);
               const idNormalMat = createIdNormalMaterial(ownIdRG, 0.68);
-
-              const setPolyOffset = (factor: number, units: number) => {
-                material.polygonOffset = true;
-                material.polygonOffsetFactor = factor;
-                material.polygonOffsetUnits = units;
-                idNormalMat.polygonOffset = true;
-                idNormalMat.polygonOffsetFactor = factor;
-                idNormalMat.polygonOffsetUnits = units;
-              };
-
-              if (name.includes('abdominal part of') && name.includes('pectoralis major')) {
-                mesh.position.y -= 8.5;
-                setPolyOffset(-2.8, -2.8);
-              } else if (
-                (name.includes('sternocostal part of') || name.includes('clavicular part of')) &&
-                name.includes('pectoralis major')
-              ) {
-                mesh.position.y -= 2.4;
-                setPolyOffset(-2.5, -2.5);
-              } else if (name.includes('external oblique')) {
-                mesh.position.y -= 0.8;
-                setPolyOffset(-1.0, -1.0);
-              } else if (name.includes('rectus abdominis')) {
-                mesh.position.y += 4.5;
-                setPolyOffset(0.6, 0.6);
-              } else if (name.includes('internal oblique')) {
-                mesh.position.y += 6.5;
-                setPolyOffset(1.5, 1.5);
-              } else if (name.includes('transversus abdominis')) {
-                mesh.position.y += 9.0;
-                setPolyOffset(2.5, 2.5);
-              } else if (name.includes('transversus thoracis')) {
-                mesh.position.y += 7.0;
-                setPolyOffset(2.5, 2.5);
-              }
 
               mesh.material = material;
               mesh.userData = { meshName: name, rawName, kind: 'muscle' };
@@ -1660,14 +1596,9 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
                 subregionSpec,
                 sourceBBox,
                 ownIdRG,
-                basePositionY: mesh.position.y,
               });
             } else {
-              const material = new THREE.MeshToonMaterial({
-                color: COLOR_BONE_BASE.clone(),
-                gradientMap: boneGradientMap,
-                side: THREE.DoubleSide,
-              });
+              const material = createSculptedBoneMaterial(hasSculptAttr);
               const idNormalMat = createIdNormalMaterial(ownIdRG, 0.25);
               mesh.material = material;
               mesh.userData = { meshName: name, rawName, kind: 'bone' };
@@ -1682,7 +1613,6 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
                 subregionSpec: null,
                 sourceBBox,
                 ownIdRG,
-                basePositionY: mesh.position.y,
               });
             }
           }
@@ -1928,8 +1858,6 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
       idNormalTarget.dispose();
       postQuadGeo.dispose();
       postQuadMat.dispose();
-      muscleGradientMap.dispose();
-      boneGradientMap.dispose();
       controls.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === host) {
