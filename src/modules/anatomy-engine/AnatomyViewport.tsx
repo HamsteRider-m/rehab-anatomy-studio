@@ -30,9 +30,12 @@ import {
   resolveCanonicalMeshName,
 } from './catalog';
 import {
-  applyProceduralSubregionColors,
+  getSplitShaderSpec,
+  getSubregionShaderSpec,
   isDuplicateMeshName,
-  splitMonolithicMuscleGeometry,
+  resolveSplitBundleAtLocalPoint,
+  type SplitShaderSpec,
+  type SubregionShaderSpec,
 } from './musclePartitioning';
 import { buildVectorArrowsGroup } from './vectorArrows';
 import { SYMPTOM_TYPE_META, type SymptomPin } from './symptomLocator';
@@ -107,6 +110,11 @@ const COLOR_MUSCLE_REST = new THREE.Color('#D7CEC2');    // Resting monograph mu
 const COLOR_MUSCLE_NATURAL = new THREE.Color('#C7978D'); // Natural mineral rose-clay
 const COLOR_MUSCLE_TENDON = new THREE.Color('#F2ECE0');  // Flat tendon
 const COLOR_MUSCLE_DIMMED = new THREE.Color('#ECE6DA');  // Opaque Washi-tinted context muscle
+const COLOR_INK = new THREE.Color('#231F1B');            // Warm monograph ink (linearized by THREE.Color)
+const COLOR_CAVITY = new THREE.Color('#3A3128');         // Warm cavity accent (linearized by THREE.Color)
+
+const DIMMED_MUSCLE_GROUP_ID = new THREE.Vector2(254 / 255, 255 / 255);
+const DIMMED_BONE_GROUP_ID = new THREE.Vector2(253 / 255, 255 / 255);
 
 const ID_PASS_VERTEX_SHADER = /* glsl */ `
   varying vec3 vViewN;
@@ -138,8 +146,8 @@ const CONTOUR_POST_VERTEX_SHADER = /* glsl */ `
 const CONTOUR_POST_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D tColor;
   uniform sampler2D tIdNormal;
-  uniform vec2 uTexelSize;
-  uniform float uDpr;
+  uniform vec2 uIdTexelSize;
+  uniform float uIdScale;
   varying vec2 vUv;
 
   bool idDiffers(vec4 a, vec4 b) {
@@ -157,93 +165,117 @@ const CONTOUR_POST_FRAGMENT_SHADER = /* glsl */ `
     vec3 col = linearToSRGB(texture2D(tColor, vUv).rgb);
     vec4 c = texture2D(tIdNormal, vUv);
 
-    // Inspect 1px neighborhood first to determine max emphasis flag on silhouettes
-    vec2 px1 = uTexelSize * clamp(uDpr, 1.0, 2.0);
+    // Search an 8-neighbor circular ring covering the full max outline radius to prevent truncation
+    vec2 maxSearchStep = uIdTexelSize * (1.25 * uIdScale);
+    vec2 maxSearchDiag = maxSearchStep * 0.70710678;
     float maxFlag = c.a;
-    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2( px1.x,  0.0)).a);
-    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2(-px1.x,  0.0)).a);
-    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2( 0.0,  px1.y)).a);
-    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2( 0.0, -px1.y)).a);
+    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2( maxSearchStep.x,  0.0)).a);
+    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2(-maxSearchStep.x,  0.0)).a);
+    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2( 0.0,  maxSearchStep.y)).a);
+    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2( 0.0, -maxSearchStep.y)).a);
+    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2( maxSearchDiag.x,  maxSearchDiag.y)).a);
+    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2(-maxSearchDiag.x,  maxSearchDiag.y)).a);
+    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2( maxSearchDiag.x, -maxSearchDiag.y)).a);
+    maxFlag = max(maxFlag, texture2D(tIdNormal, vUv + vec2(-maxSearchDiag.x, -maxSearchDiag.y)).a);
 
     if (maxFlag < 0.10) {
       gl_FragColor = vec4(col, 1.0);
       return;
     }
 
-    // 3-Layer Warm Ink Outlines:
-    // 1.0  = selected/hovered muscle (1.80px, #231F1B)
-    // 0.80 = active muscle           (1.35px, #231F1B)
-    // 0.55 = dimmed muscle           (0.90px, #8A8074)
-    // 0.25 = bone                    (0.85px, #8A8074)
-    float linePx = 0.85;
-    vec3 inkColor = vec3(0.541, 0.502, 0.455); // #8A8074
-    float inkAlpha = 0.72;
+    // 3D/2D Aligned Warm Ink Outlines:
+    // > 0.90 = selected/hovered       (1.25px, #231F1B, 0.90)
+    // > 0.74 = active muscle          (0.95px, #231F1B, 0.84)
+    // > 0.62 = resting muscle         (0.85px, #6E655B, 0.55)
+    // > 0.40 = dimmed context muscle  (0.75px, #9E9486, 0.48)
+    // else   = bone                   (0.65px, #A69D90, 0.42)
+    float linePx = 0.65;
+    vec3 inkColor = vec3(0.651, 0.616, 0.565); // #A69D90
+    float inkAlpha = 0.42;
 
     if (maxFlag > 0.90) {
-      linePx = 1.80;
+      linePx = 1.25;
       inkColor = vec3(0.137, 0.122, 0.106); // #231F1B
-      inkAlpha = 0.94;
-    } else if (maxFlag > 0.68) {
-      linePx = 1.35;
+      inkAlpha = 0.90;
+    } else if (maxFlag > 0.74) {
+      linePx = 0.95;
       inkColor = vec3(0.137, 0.122, 0.106); // #231F1B
-      inkAlpha = 0.88;
+      inkAlpha = 0.84;
+    } else if (maxFlag > 0.62) {
+      linePx = 0.85;
+      inkColor = vec3(0.431, 0.396, 0.357); // #6E655B
+      inkAlpha = 0.55;
     } else if (maxFlag > 0.40) {
-      linePx = 0.90;
-      inkColor = vec3(0.541, 0.502, 0.455); // #8A8074
-      inkAlpha = 0.78;
+      linePx = 0.75;
+      inkColor = vec3(0.620, 0.580, 0.525); // #9E9486
+      inkAlpha = 0.48;
     }
 
-    vec2 stepUv = uTexelSize * (linePx * clamp(uDpr, 1.0, 2.0) * 0.72);
+    // Smooth circular 12-tap weighted coverage kernel
+    vec2 rOuter = uIdTexelSize * (linePx * uIdScale * 0.65);
+    vec2 rOuterDiag = rOuter * 0.70710678;
+    vec2 rInner = rOuter * 0.52;
 
-    vec4 nTL = texture2D(tIdNormal, vUv + vec2(-stepUv.x,  stepUv.y));
-    vec4 nT  = texture2D(tIdNormal, vUv + vec2( 0.0,       stepUv.y));
-    vec4 nTR = texture2D(tIdNormal, vUv + vec2( stepUv.x,  stepUv.y));
-    vec4 nL  = texture2D(tIdNormal, vUv + vec2(-stepUv.x,  0.0));
-    vec4 nR  = texture2D(tIdNormal, vUv + vec2( stepUv.x,  0.0));
-    vec4 nBL = texture2D(tIdNormal, vUv + vec2(-stepUv.x, -stepUv.y));
-    vec4 nB  = texture2D(tIdNormal, vUv + vec2( 0.0,      -stepUv.y));
-    vec4 nBR = texture2D(tIdNormal, vUv + vec2( stepUv.x, -stepUv.y));
+    vec4 iL = texture2D(tIdNormal, vUv + vec2(-rInner.x,  0.0));
+    vec4 iR = texture2D(tIdNormal, vUv + vec2( rInner.x,  0.0));
+    vec4 iT = texture2D(tIdNormal, vUv + vec2( 0.0,  rInner.y));
+    vec4 iB = texture2D(tIdNormal, vUv + vec2( 0.0, -rInner.y));
 
-    // Sobel-weighted object ID boundary detection (silhouettes + inter-bundle seams)
-    float idHits =
-      (idDiffers(c, nT) ? 2.0 : 0.0) +
-      (idDiffers(c, nB) ? 2.0 : 0.0) +
-      (idDiffers(c, nL) ? 2.0 : 0.0) +
-      (idDiffers(c, nR) ? 2.0 : 0.0) +
-      (idDiffers(c, nTL) ? 1.0 : 0.0) +
-      (idDiffers(c, nTR) ? 1.0 : 0.0) +
-      (idDiffers(c, nBL) ? 1.0 : 0.0) +
-      (idDiffers(c, nBR) ? 1.0 : 0.0);
-    float idEdge = smoothstep(0.8, 3.2, idHits);
+    vec4 oL  = texture2D(tIdNormal, vUv + vec2(-rOuter.x,  0.0));
+    vec4 oR  = texture2D(tIdNormal, vUv + vec2( rOuter.x,  0.0));
+    vec4 oT  = texture2D(tIdNormal, vUv + vec2( 0.0,  rOuter.y));
+    vec4 oB  = texture2D(tIdNormal, vUv + vec2( 0.0, -rOuter.y));
+    vec4 oTL = texture2D(tIdNormal, vUv + vec2(-rOuterDiag.x,  rOuterDiag.y));
+    vec4 oTR = texture2D(tIdNormal, vUv + vec2( rOuterDiag.x,  rOuterDiag.y));
+    vec4 oBL = texture2D(tIdNormal, vUv + vec2(-rOuterDiag.x, -rOuterDiag.y));
+    vec4 oBR = texture2D(tIdNormal, vUv + vec2( rOuterDiag.x, -rOuterDiag.y));
 
-    // Subtle interior view-normal crease (> ~32 deg) on muscles only (zero bone wireframe leaks)
-    float normalEdge = 0.0;
-    if (c.a > 0.40 && idHits < 0.5) {
-      float gx = -nTL.b - 2.0 * nL.b - nBL.b + nTR.b + 2.0 * nR.b + nBR.b;
-      float gy = -nTL.b - 2.0 * nT.b - nTR.b + nBL.b + 2.0 * nB.b + nBR.b;
-      float grad = sqrt(gx * gx + gy * gy);
-      normalEdge = smoothstep(0.28, 0.56, grad) * 0.42;
+    float weightedHits =
+      (idDiffers(c, iL) ? 1.5 : 0.0) +
+      (idDiffers(c, iR) ? 1.5 : 0.0) +
+      (idDiffers(c, iT) ? 1.5 : 0.0) +
+      (idDiffers(c, iB) ? 1.5 : 0.0) +
+      (idDiffers(c, oL) ? 1.0 : 0.0) +
+      (idDiffers(c, oR) ? 1.0 : 0.0) +
+      (idDiffers(c, oT) ? 1.0 : 0.0) +
+      (idDiffers(c, oB) ? 1.0 : 0.0) +
+      (idDiffers(c, oTL) ? 1.0 : 0.0) +
+      (idDiffers(c, oTR) ? 1.0 : 0.0) +
+      (idDiffers(c, oBL) ? 1.0 : 0.0) +
+      (idDiffers(c, oBR) ? 1.0 : 0.0);
+    float coverage = weightedHits / 14.0;
+    float idEdge = smoothstep(0.06, 0.52, coverage);
+
+    // High-density cluster attenuation for resting/dimmed small joints (fingers/toes)
+    if (maxFlag < 0.74) {
+      int distinctCount = 0;
+      if (oL.a > 0.10) distinctCount += 1;
+      if (oR.a > 0.10 && (oL.a <= 0.10 || idDiffers(oR, oL))) distinctCount += 1;
+      if (oT.a > 0.10 && (oL.a <= 0.10 || idDiffers(oT, oL)) && (oR.a <= 0.10 || idDiffers(oT, oR))) distinctCount += 1;
+      if (oB.a > 0.10 && (oL.a <= 0.10 || idDiffers(oB, oL)) && (oR.a <= 0.10 || idDiffers(oB, oR)) && (oT.a <= 0.10 || idDiffers(oB, oT))) distinctCount += 1;
+      if (distinctCount >= 3) {
+        inkAlpha *= 0.45;
+      }
     }
 
-    // Subtle warm contact AO halo (#3A3128 @ 0.16) at foreground-to-foreground ID jumps
+    // Contact AO restricted strictly to active-vs-active foreground jumps
     float aoMask = 0.0;
-    if (c.a > 0.10) {
-      vec2 aoStep = stepUv * 2.1;
+    if (c.a > 0.74) {
+      vec2 aoStep = rOuter * 2.0;
       vec4 aL = texture2D(tIdNormal, vUv + vec2(-aoStep.x, 0.0));
       vec4 aR = texture2D(tIdNormal, vUv + vec2( aoStep.x, 0.0));
       vec4 aT = texture2D(tIdNormal, vUv + vec2( 0.0,  aoStep.y));
       vec4 aB = texture2D(tIdNormal, vUv + vec2( 0.0, -aoStep.y));
       float contactHits =
-        ((aL.a > 0.10 && idDiffers(c, aL)) ? 1.0 : 0.0) +
-        ((aR.a > 0.10 && idDiffers(c, aR)) ? 1.0 : 0.0) +
-        ((aT.a > 0.10 && idDiffers(c, aT)) ? 1.0 : 0.0) +
-        ((aB.a > 0.10 && idDiffers(c, aB)) ? 1.0 : 0.0);
+        ((aL.a > 0.74 && idDiffers(c, aL)) ? 1.0 : 0.0) +
+        ((aR.a > 0.74 && idDiffers(c, aR)) ? 1.0 : 0.0) +
+        ((aT.a > 0.74 && idDiffers(c, aT)) ? 1.0 : 0.0) +
+        ((aB.a > 0.74 && idDiffers(c, aB)) ? 1.0 : 0.0);
       aoMask = smoothstep(0.0, 2.5, contactHits);
     }
 
-    col = mix(col, vec3(0.227, 0.192, 0.157), aoMask * 0.16);
-    float edgeStrength = max(idEdge, normalEdge);
-    col = mix(col, inkColor, clamp(edgeStrength, 0.0, 1.0) * inkAlpha);
+    col = mix(col, vec3(0.227, 0.192, 0.157), aoMask * 0.10);
+    col = mix(col, inkColor, clamp(idEdge, 0.0, 1.0) * inkAlpha);
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -257,6 +289,16 @@ interface MuscleNprUniforms {
   uBoxMax: { value: THREE.Vector3 };
   uFiberAxis: { value: THREE.Vector3 };
   uFiberScale: { value: number };
+  uSplitMode: { value: number };
+  uSplitAxis: { value: THREE.Vector3 };
+  uSplitCuts: { value: THREE.Vector2 };
+  uBundleColor0: { value: THREE.Color };
+  uBundleColor1: { value: THREE.Color };
+  uBundleColor2: { value: THREE.Color };
+  uShowBundleDividers: { value: number };
+  uInkLinear: { value: THREE.Color };
+  uTendonLinear: { value: THREE.Color };
+  uCavityLinear: { value: THREE.Color };
 }
 
 interface MeshEntry {
@@ -265,8 +307,12 @@ interface MeshEntry {
   name: string;
   material: THREE.MeshToonMaterial;
   idNormalMat: THREE.ShaderMaterial;
-  hasVertexSubregions: boolean;
   nprUniforms: MuscleNprUniforms | null;
+  splitSpec: SplitShaderSpec | null;
+  subregionSpec: SubregionShaderSpec | null;
+  sourceBBox: THREE.Box3;
+  ownIdRG: THREE.Vector2;
+  basePositionY: number;
 }
 
 declare global {
@@ -281,6 +327,13 @@ declare global {
       pinCount: number;
       bounds: { min: number[]; max: number[]; size: number[] } | null;
       selectMesh: (name: string | null) => void;
+      setCamera: (pos: [number, number, number], target: [number, number, number]) => void;
+      raycastAtNdc: (
+        ndcX: number,
+        ndcY: number,
+      ) => { meshName: string; kind: string; point: [number, number, number] } | null;
+      setLayerFilter: (lf: LayerFilter) => void;
+      getVisibleCount: () => { muscles: number; bones: number };
     };
   }
 }
@@ -299,13 +352,11 @@ function createTwoStepGradientMap(darkValue: number): THREE.DataTexture {
 }
 
 function createMuscleToonMaterial(
-  geometry: THREE.BufferGeometry,
+  sourceBBox: THREE.Box3,
   gradientMap: THREE.DataTexture,
 ): { material: THREE.MeshToonMaterial; uniforms: MuscleNprUniforms } {
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox ?? new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
   const size = new THREE.Vector3();
-  box.getSize(size);
+  sourceBBox.getSize(size);
 
   const fiberAxis = new THREE.Vector3(0, 0, 1);
   if (size.x >= size.y && size.x >= size.z) {
@@ -322,13 +373,23 @@ function createMuscleToonMaterial(
   const fiberScale = 14.0 / perpExtent;
 
   const nprUniforms: MuscleNprUniforms = {
-    uFiberOpacity: { value: 0.28 },
-    uTendonMix: { value: 0.22 },
-    uCavityStrength: { value: 0.18 },
-    uBoxMin: { value: box.min.clone() },
-    uBoxMax: { value: box.max.clone() },
+    uFiberOpacity: { value: 0.10 },
+    uTendonMix: { value: 0.10 },
+    uCavityStrength: { value: 0.06 },
+    uBoxMin: { value: sourceBBox.min.clone() },
+    uBoxMax: { value: sourceBBox.max.clone() },
     uFiberAxis: { value: fiberAxis },
     uFiberScale: { value: fiberScale },
+    uSplitMode: { value: 0 },
+    uSplitAxis: { value: new THREE.Vector3(0, 1, 0) },
+    uSplitCuts: { value: new THREE.Vector2(0.5, 2.0) },
+    uBundleColor0: { value: COLOR_BENGARA.clone() },
+    uBundleColor1: { value: COLOR_AINEZUMI.clone() },
+    uBundleColor2: { value: COLOR_MUSCLE_TENDON.clone() },
+    uShowBundleDividers: { value: 0.0 },
+    uInkLinear: { value: COLOR_INK.clone() },
+    uTendonLinear: { value: COLOR_MUSCLE_TENDON.clone() },
+    uCavityLinear: { value: COLOR_CAVITY.clone() },
   };
 
   const material = new THREE.MeshToonMaterial({
@@ -337,7 +398,7 @@ function createMuscleToonMaterial(
     side: THREE.DoubleSide,
   });
 
-  material.customProgramCacheKey = () => 'plan-a-muscle-toon-npr-v1';
+  material.customProgramCacheKey = () => 'plan-a-muscle-toon-npr-v2';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uFiberOpacity = nprUniforms.uFiberOpacity;
     shader.uniforms.uTendonMix = nprUniforms.uTendonMix;
@@ -346,6 +407,16 @@ function createMuscleToonMaterial(
     shader.uniforms.uBoxMax = nprUniforms.uBoxMax;
     shader.uniforms.uFiberAxis = nprUniforms.uFiberAxis;
     shader.uniforms.uFiberScale = nprUniforms.uFiberScale;
+    shader.uniforms.uSplitMode = nprUniforms.uSplitMode;
+    shader.uniforms.uSplitAxis = nprUniforms.uSplitAxis;
+    shader.uniforms.uSplitCuts = nprUniforms.uSplitCuts;
+    shader.uniforms.uBundleColor0 = nprUniforms.uBundleColor0;
+    shader.uniforms.uBundleColor1 = nprUniforms.uBundleColor1;
+    shader.uniforms.uBundleColor2 = nprUniforms.uBundleColor2;
+    shader.uniforms.uShowBundleDividers = nprUniforms.uShowBundleDividers;
+    shader.uniforms.uInkLinear = nprUniforms.uInkLinear;
+    shader.uniforms.uTendonLinear = nprUniforms.uTendonLinear;
+    shader.uniforms.uCavityLinear = nprUniforms.uCavityLinear;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -379,9 +450,139 @@ function createMuscleToonMaterial(
         uniform vec3 uBoxMax;
         uniform vec3 uFiberAxis;
         uniform float uFiberScale;
+        uniform float uSplitMode;
+        uniform vec3 uSplitAxis;
+        uniform vec2 uSplitCuts;
+        uniform vec3 uBundleColor0;
+        uniform vec3 uBundleColor1;
+        uniform vec3 uBundleColor2;
+        uniform float uShowBundleDividers;
+        uniform vec3 uInkLinear;
+        uniform vec3 uTendonLinear;
+        uniform vec3 uCavityLinear;
         varying vec3 vNprObjPos;
         varying vec3 vNprViewNormal;
         varying vec3 vNprViewDir;
+
+        float nprSafeFwidth(float v) {
+          #if defined(GL_OES_standard_derivatives) || __VERSION__ >= 300
+            return max(fwidth(v), 0.0008);
+          #else
+            return 0.004;
+          #endif
+        }
+
+        void computeSplitAndDivider(out vec3 splitCol, out float divMask) {
+          vec3 tNorm = clamp((vNprObjPos - uBoxMin) / max(uBoxMax - uBoxMin, vec3(0.0001)), 0.0, 1.0);
+          float maxAbsX = max(abs(uBoxMin.x), abs(uBoxMax.x));
+          float medialRatio = maxAbsX > 0.0001 ? abs(vNprObjPos.x) / maxAbsX : 0.0;
+          splitCol = uBundleColor0;
+          divMask = 0.0;
+
+          if (uSplitMode > 0.5 && uSplitMode < 1.5) {
+            float t = dot(tNorm, uSplitAxis);
+            float fw = nprSafeFwidth(t);
+            float m1 = smoothstep(uSplitCuts.x - fw * 0.75, uSplitCuts.x + fw * 0.75, t);
+            vec3 c = mix(uBundleColor0, uBundleColor1, m1);
+            float d1 = 1.0 - smoothstep(fw * 0.42, fw * 1.15, abs(t - uSplitCuts.x));
+            float d2 = 0.0;
+            if (uSplitCuts.y < 1.5) {
+              float m2 = smoothstep(uSplitCuts.y - fw * 0.75, uSplitCuts.y + fw * 0.75, t);
+              c = mix(c, uBundleColor2, m2);
+              d2 = 1.0 - smoothstep(fw * 0.42, fw * 1.15, abs(t - uSplitCuts.y));
+            }
+            splitCol = c;
+            divMask = max(d1, d2);
+          } else if (uSplitMode > 1.5 && uSplitMode < 2.5) {
+            float tz = tNorm.z;
+            float fw = nprSafeFwidth(tz);
+            float hw = 0.024;
+            float minB = min(abs(tz - 0.34), min(abs(tz - 0.56), abs(tz - 0.77)));
+            float tendonMask = 1.0 - smoothstep(hw - fw * 0.75, hw + fw * 0.75, minB);
+            splitCol = mix(uBundleColor0, uBundleColor1, tendonMask);
+            divMask = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(minB - hw));
+          } else if (uSplitMode > 2.5 && uSplitMode < 3.5) {
+            float fw = nprSafeFwidth(medialRatio);
+            float m = smoothstep(0.30 - fw * 0.75, 0.30 + fw * 0.75, medialRatio);
+            splitCol = mix(uBundleColor1, uBundleColor0, m);
+            divMask = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(medialRatio - 0.30));
+          } else if (uSplitMode > 3.5 && uSplitMode < 4.5) {
+            float fw = nprSafeFwidth(tNorm.y);
+            float m = smoothstep(0.52 - fw * 0.75, 0.52 + fw * 0.75, tNorm.y);
+            splitCol = mix(uBundleColor0, uBundleColor1, m);
+            divMask = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(tNorm.y - 0.52));
+          } else if (uSplitMode > 4.5 && uSplitMode < 5.5) {
+            float fw = nprSafeFwidth(tNorm.z);
+            float m = smoothstep(0.35 - fw * 0.75, 0.35 + fw * 0.75, tNorm.z);
+            splitCol = mix(uBundleColor0, uBundleColor1, m);
+            divMask = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(tNorm.z - 0.35));
+          } else if (uSplitMode > 5.5 && uSplitMode < 6.5) {
+            float fwX = nprSafeFwidth(medialRatio);
+            float fwY = nprSafeFwidth(tNorm.y);
+            float inX = 1.0 - smoothstep(0.48 - fwX * 0.75, 0.48 + fwX * 0.75, medialRatio);
+            float inY = 1.0 - smoothstep(0.62 - fwY * 0.75, 0.62 + fwY * 0.75, tNorm.y);
+            float headMask = inX * inY;
+            splitCol = mix(uBundleColor1, uBundleColor0, headMask);
+            float dX = (1.0 - smoothstep(fwX * 0.40, fwX * 1.12, abs(medialRatio - 0.48))) * step(tNorm.y, 0.64);
+            float dY = (1.0 - smoothstep(fwY * 0.40, fwY * 1.12, abs(tNorm.y - 0.62))) * step(medialRatio, 0.50);
+            divMask = max(dX, dY);
+          } else if (uSplitMode > 6.5 && uSplitMode < 7.5) {
+            float fw = nprSafeFwidth(tNorm.z);
+            float m1 = smoothstep(0.50 - fw * 0.75, 0.50 + fw * 0.75, tNorm.z);
+            float m2 = smoothstep(0.93 - fw * 0.75, 0.93 + fw * 0.75, tNorm.z);
+            splitCol = mix(mix(uBundleColor0, uBundleColor1, m1), uBundleColor2, m2);
+            float d1 = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(tNorm.z - 0.50));
+            float d2 = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(tNorm.z - 0.93));
+            divMask = max(d1, d2);
+          } else if (uSplitMode > 7.5 && uSplitMode < 8.5) {
+            float fwY = nprSafeFwidth(tNorm.y);
+            float fwZ = nprSafeFwidth(tNorm.z);
+            float mY = smoothstep(0.50 - fwY * 0.75, 0.50 + fwY * 0.75, tNorm.y);
+            float mT = 1.0 - smoothstep(0.10 - fwZ * 0.75, 0.10 + fwZ * 0.75, tNorm.z);
+            splitCol = mix(mix(uBundleColor0, uBundleColor1, mY), uBundleColor2, mT);
+            float dY = (1.0 - smoothstep(fwY * 0.40, fwY * 1.12, abs(tNorm.y - 0.50))) * (1.0 - mT);
+            float dZ = 1.0 - smoothstep(fwZ * 0.40, fwZ * 1.12, abs(tNorm.z - 0.10));
+            divMask = max(dY, dZ);
+          } else if (uSplitMode > 8.5 && uSplitMode < 9.5) {
+            float fwX = nprSafeFwidth(tNorm.x);
+            float fwZ = nprSafeFwidth(tNorm.z);
+            float mZ = smoothstep(0.50 - fwZ * 0.75, 0.50 + fwZ * 0.75, tNorm.z);
+            float mT = smoothstep(0.90 - fwX * 0.75, 0.90 + fwX * 0.75, tNorm.x);
+            splitCol = mix(mix(uBundleColor0, uBundleColor1, mZ), uBundleColor2, mT);
+            float dZ = (1.0 - smoothstep(fwZ * 0.40, fwZ * 1.12, abs(tNorm.z - 0.50))) * (1.0 - mT);
+            float dX = 1.0 - smoothstep(fwX * 0.40, fwX * 1.12, abs(tNorm.x - 0.90));
+            divMask = max(dZ, dX);
+          } else if (uSplitMode > 9.5 && uSplitMode < 10.5) {
+            float fwX = nprSafeFwidth(tNorm.x);
+            float fwY = nprSafeFwidth(tNorm.y);
+            float mY = smoothstep(0.50 - fwY * 0.75, 0.50 + fwY * 0.75, tNorm.y);
+            float mT = smoothstep(0.90 - fwX * 0.75, 0.90 + fwX * 0.75, tNorm.x);
+            splitCol = mix(mix(uBundleColor0, uBundleColor1, mY), uBundleColor2, mT);
+            float dY = (1.0 - smoothstep(fwY * 0.40, fwY * 1.12, abs(tNorm.y - 0.50))) * (1.0 - mT);
+            float dX = 1.0 - smoothstep(fwX * 0.40, fwX * 1.12, abs(tNorm.x - 0.90));
+            divMask = max(dY, dX);
+          } else if (uSplitMode > 10.5) {
+            float fw = nprSafeFwidth(tNorm.z);
+            float m1 = smoothstep(0.55 - fw * 0.75, 0.55 + fw * 0.75, tNorm.z);
+            float m2 = smoothstep(0.90 - fw * 0.75, 0.90 + fw * 0.75, tNorm.z);
+            splitCol = mix(mix(uBundleColor0, uBundleColor1, m1), uBundleColor2, m2);
+            float d1 = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(tNorm.z - 0.55));
+            float d2 = 1.0 - smoothstep(fw * 0.40, fw * 1.12, abs(tNorm.z - 0.90));
+            divMask = max(d1, d2);
+          }
+        }
+        `,
+      )
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `
+        #include <color_fragment>
+        float nprDividerMask = 0.0;
+        if (uSplitMode > 0.5) {
+          vec3 splitCol;
+          computeSplitAndDivider(splitCol, nprDividerMask);
+          diffuseColor.rgb *= splitCol;
+        }
         `,
       )
       .replace(
@@ -389,17 +590,17 @@ function createMuscleToonMaterial(
         /* glsl */ `
         #include <colorspace_fragment>
 
-        // 1. Subtle flat-tendon transition (#F2ECE0) near distal attachment extremes
+        // 1. Subtle flat-tendon transition (linear space) near distal attachment extremes
         if (uTendonMix > 0.001) {
           float axisMin = dot(uBoxMin, uFiberAxis);
           float axisMax = dot(uBoxMax, uFiberAxis);
           float axisSpan = max(axisMax - axisMin, 0.0001);
           float tAxis = clamp((dot(vNprObjPos, uFiberAxis) - axisMin) / axisSpan, 0.0, 1.0);
           float tendonMask = smoothstep(0.14, 0.0, tAxis) + smoothstep(0.86, 1.0, tAxis);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.949, 0.925, 0.878), clamp(tendonMask, 0.0, 1.0) * uTendonMix);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uTendonLinear, clamp(tendonMask, 0.0, 1.0) * uTendonMix);
         }
 
-        // 2. Procedural 0-UV fiber-flow lines (#231F1B) with derivative anti-aliasing
+        // 2. Subtle same-hue procedural 0-UV fiber-flow lines with derivative anti-aliasing
         if (uFiberOpacity > 0.001) {
           vec3 upRef = abs(uFiberAxis.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
           vec3 perpA = normalize(cross(uFiberAxis, upRef));
@@ -414,14 +615,19 @@ function createMuscleToonMaterial(
           float aaFade = 1.0 - smoothstep(0.45, 0.95, fw);
           float distToLine = abs(fract(phase + 0.5) - 0.5);
           float lineMask = (1.0 - smoothstep(0.038, 0.038 + fw * 1.15, distToLine)) * aaFade;
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.137, 0.122, 0.106), lineMask * uFiberOpacity);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 0.74, lineMask * uFiberOpacity);
         }
 
-        // 3. Subtle warm cavity/rim depth cue (#3A3128) for overlapping layers
+        // 3. Subtle warm cavity/rim depth cue (linear space) for overlapping layers
         if (uCavityStrength > 0.001) {
           float ndotv = clamp(abs(dot(normalize(vNprViewNormal), normalize(vNprViewDir))), 0.0, 1.0);
           float rimCavity = pow(1.0 - ndotv, 2.2);
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.227, 0.192, 0.157), rimCavity * uCavityStrength);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uCavityLinear, rimCavity * uCavityStrength);
+        }
+
+        // 4. Crisp fwidth vector bundle / subregion divider line (active meshes only)
+        if (uShowBundleDividers > 0.5 && nprDividerMask > 0.001) {
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkLinear, clamp(nprDividerMask, 0.0, 1.0) * 0.86 * uShowBundleDividers);
         }
         `,
       );
@@ -430,12 +636,10 @@ function createMuscleToonMaterial(
   return { material, uniforms: nprUniforms };
 }
 
-function createIdNormalMaterial(meshId: number, initialFlag: number): THREE.ShaderMaterial {
-  const idR = (meshId & 0xff) / 255;
-  const idG = ((meshId >> 8) & 0xff) / 255;
+function createIdNormalMaterial(ownIdRG: THREE.Vector2, initialFlag: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
-      uIdRG: { value: new THREE.Vector2(idR, idG) },
+      uIdRG: { value: ownIdRG.clone() },
       uKindFlag: { value: initialFlag },
     },
     vertexShader: ID_PASS_VERTEX_SHADER,
@@ -557,6 +761,9 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
   const onHoverMeshRef = useRef(onHoverMesh);
   onHoverMeshRef.current = onHoverMesh;
 
+  const onLayerFilterChangeRef = useRef(onLayerFilterChange);
+  onLayerFilterChangeRef.current = onLayerFilterChange;
+
   const pinDropRef = useRef({ pinDropMode, onDropSymptomPin });
   pinDropRef.current = { pinDropMode, onDropSymptomPin };
 
@@ -629,16 +836,69 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
     const phaseRatio = motion ? phase / 100 : 0.0;
     const activeBengara = COLOR_BENGARA.clone().lerp(COLOR_BENGARA_PEAK, phaseRatio * 0.45);
     const scratchColor = new THREE.Color();
+    const bundleScratch = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+
+    // Anterior abdominal wall auto-retraction state by side
+    const activeAbdomenNames = new Set<string>();
+    if (selName) activeAbdomenNames.add(selName);
+    hl.primaryMuscles.forEach((n) => activeAbdomenNames.add(n));
+    hl.subMuscles.forEach((n) => activeAbdomenNames.add(n));
+    hl.bundleColors?.forEach((_, n) => activeAbdomenNames.add(n));
+
+    const isSideActive = (side: 'left' | 'right', keyword: string) => {
+      for (const n of activeAbdomenNames) {
+        if (n.includes(side) && n.includes(keyword)) return true;
+      }
+      return false;
+    };
+
+    const retractRectus = {
+      left: isSideActive('left', 'rectus abdominis'),
+      right: isSideActive('right', 'rectus abdominis'),
+    };
+    const retractInternal = {
+      left: isSideActive('left', 'internal oblique'),
+      right: isSideActive('right', 'internal oblique'),
+    };
+    const retractTransversus = {
+      left: isSideActive('left', 'transversus abdominis'),
+      right: isSideActive('right', 'transversus abdominis'),
+    };
+    const hasActivePectoralisMajor =
+      isSideActive('left', 'pectoralis major') || isSideActive('right', 'pectoralis major');
 
     for (const entry of entries) {
-      const { mesh, kind, name, material, idNormalMat, hasVertexSubregions, nprUniforms } = entry;
-      const rec = CATALOG_BY_MESH.get(name);
+      const { mesh, kind, name, material, idNormalMat, nprUniforms, splitSpec, subregionSpec, ownIdRG, basePositionY } = entry;
+      const rec = CATALOG_BY_MESH.get(splitSpec ? splitSpec.bundles[0].meshName : name);
       const isTendon = rec?.isTendon ?? false;
-      const bundleHex = enableMultiBundle !== false ? hl.bundleColors?.get(name) : undefined;
-      const isBundleMember = Boolean(bundleHex);
-      const isPrimaryMuscle = hl.primaryMuscles.has(name);
-      const isSubMuscle = hl.subMuscles.has(name);
-      const isWarningMuscle = showAnt && hl.antagonistMuscles.has(name);
+
+      const splitBundleNames = splitSpec ? splitSpec.bundles.map((b) => b.meshName) : null;
+      const isHidden = splitBundleNames
+        ? hidden.has(name) || splitBundleNames.every((bn) => hidden.has(bn))
+        : hidden.has(name);
+
+      if (isHidden) {
+        mesh.visible = false;
+        continue;
+      }
+
+      const bundleHex = !splitSpec && enableMultiBundle !== false ? hl.bundleColors?.get(name) : undefined;
+      const isSplitBundleMember = Boolean(
+        splitBundleNames &&
+          enableMultiBundle !== false &&
+          splitBundleNames.some((bn) => hl.bundleColors?.has(bn)),
+      );
+      const isBundleMember = Boolean(bundleHex) || isSplitBundleMember;
+      const isPrimaryMuscle =
+        hl.primaryMuscles.has(name) ||
+        Boolean(splitBundleNames?.some((bn) => hl.primaryMuscles.has(bn)));
+      const isSubMuscle =
+        hl.subMuscles.has(name) ||
+        Boolean(splitBundleNames?.some((bn) => hl.subMuscles.has(bn)));
+      const isWarningMuscle =
+        showAnt &&
+        (hl.antagonistMuscles.has(name) ||
+          Boolean(splitBundleNames?.some((bn) => hl.antagonistMuscles.has(bn))));
       const isPrimaryBone = hl.primaryBones.has(name);
       const isSubBone = hl.subBones.has(name);
       const isWarningBone = hl.warningBones.has(name);
@@ -651,10 +911,16 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
         isSubBone ||
         isWarningBone;
 
-      if (hidden.has(name)) {
-        mesh.visible = false;
-        continue;
-      }
+      const isHovered =
+        hovered === name || Boolean(splitBundleNames && hovered && splitBundleNames.includes(hovered));
+      const isSelected =
+        selName === name ||
+        hl.selectedBundleMesh === name ||
+        Boolean(
+          splitBundleNames &&
+            ((selName && splitBundleNames.includes(selName)) ||
+              (hl.selectedBundleMesh && splitBundleNames.includes(hl.selectedBundleMesh))),
+        );
 
       if (kind === 'muscle') {
         if (lf === 'bones_only' && !isPrimaryMuscle && !isBundleMember) {
@@ -673,6 +939,47 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
           mesh.visible = false;
           continue;
         }
+
+        // Anterior abdominal wall clearance in standard view
+        if (lf === 'all' && cm !== 'xray') {
+          if (
+            (name.includes('internal oblique') ||
+              name.includes('transversus abdominis') ||
+              name.includes('transversus thoracis')) &&
+            !isHighlighted &&
+            !isSelected &&
+            !isHovered
+          ) {
+            mesh.visible = false;
+            continue;
+          }
+
+          const side: 'left' | 'right' | null = name.includes('left')
+            ? 'left'
+            : name.includes('right')
+              ? 'right'
+              : null;
+          if (side && !isHighlighted && !isSelected) {
+            if (
+              name.includes('external oblique') &&
+              (retractRectus[side] || retractInternal[side] || retractTransversus[side])
+            ) {
+              mesh.visible = false;
+              continue;
+            }
+            if (
+              name.includes('internal oblique') &&
+              (retractRectus[side] || retractTransversus[side])
+            ) {
+              mesh.visible = false;
+              continue;
+            }
+            if (name.includes('rectus abdominis') && retractTransversus[side]) {
+              mesh.visible = false;
+              continue;
+            }
+          }
+        }
       }
 
       if (iso && hasAnyHighlight && !isHighlighted && kind === 'muscle') {
@@ -682,19 +989,46 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
 
       mesh.visible = true;
 
-      const isHovered = hovered === name;
-      const isSelected = selName === name || hl.selectedBundleMesh === name;
-
-      let useVertexColors = false;
       let targetOpacity = kind === 'muscle' ? mOp : sOp;
       let kindFlag: number;
       let isDimmedContext = false;
+      let activeSplitMode = 0;
+      let showDividers = 0.0;
 
-      if (isBundleMember && bundleHex) {
+      if (splitSpec && (isBundleMember || isPrimaryMuscle || isSubMuscle || isWarningMuscle) && enableMultiBundle !== false) {
+        scratchColor.copy(COLOR_WHITE);
+        targetOpacity = 1.0;
+        activeSplitMode = 1;
+        showDividers = 1.0;
+        kindFlag = isSelected || isHovered ? 1.0 : 0.80;
+
+        for (let bi = 0; bi < 3; bi += 1) {
+          const b = splitSpec.bundles[Math.min(bi, splitSpec.bundles.length - 1)];
+          const bCol = bundleScratch[bi];
+          const bHex = hl.bundleColors?.get(b.meshName);
+          if (bHex) {
+            bCol.set(bHex);
+          } else if (hl.primaryMuscles.has(b.meshName) || hl.primaryMuscles.has(name)) {
+            bCol.copy(activeBengara);
+          } else if (hl.subMuscles.has(b.meshName) || hl.subMuscles.has(name)) {
+            bCol.copy(COLOR_AINEZUMI);
+          } else if (showAnt && (hl.antagonistMuscles.has(b.meshName) || hl.antagonistMuscles.has(name))) {
+            bCol.copy(COLOR_KARECHA);
+          } else {
+            bCol.copy(COLOR_MUSCLE_DIMMED);
+          }
+
+          if (hl.selectedBundleMesh && isSplitBundleMember && b.meshName !== hl.selectedBundleMesh) {
+            bCol.lerp(WASHI_COLOR, 0.74);
+          }
+          if (hovered === b.meshName || hovered === name) {
+            bCol.offsetHSL(0, 0, 0.04);
+          }
+        }
+      } else if (isBundleMember && bundleHex) {
         scratchColor.set(bundleHex);
         targetOpacity = 1.0;
         if (hl.selectedBundleMesh && name !== hl.selectedBundleMesh) {
-          // Single-bundle locked mode: dim sibling bundles cleanly via 74% opaque lerp toward Washi #F8F3E8
           scratchColor.lerp(WASHI_COLOR, 0.74);
           kindFlag = 0.55;
           isDimmedContext = true;
@@ -702,9 +1036,16 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
           kindFlag = isSelected ? 1.0 : 0.80;
         }
       } else if (isPrimaryMuscle) {
-        if (hasVertexSubregions && enableMultiBundle !== false) {
-          useVertexColors = true;
+        if (subregionSpec) {
           scratchColor.copy(COLOR_WHITE);
+          activeSplitMode = subregionSpec.kindCode;
+          showDividers = 1.0;
+          for (let ci = 0; ci < 3; ci += 1) {
+            bundleScratch[ci].set(subregionSpec.colors[ci]);
+            if (isHovered) {
+              bundleScratch[ci].offsetHSL(0, 0, 0.04);
+            }
+          }
         } else {
           scratchColor.copy(activeBengara);
         }
@@ -728,7 +1069,7 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
         kindFlag = 0.85;
       } else if (isSubBone) {
         scratchColor.copy(COLOR_BONE_SUB);
-        targetOpacity = Math.max(sOp, 0.96);
+        targetOpacity = sOp >= 0.90 ? 1.0 : Math.max(sOp, 0.96);
         kindFlag = 0.25;
       } else {
         if (kind === 'muscle') {
@@ -738,9 +1079,8 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
             kindFlag = 0.55;
             isDimmedContext = true;
           } else if (hasAnyHighlight) {
-            // Opaque soft Washi-tinted parchment context (zero transparent depth-sorting flicker)
             scratchColor.copy(COLOR_MUSCLE_DIMMED);
-            targetOpacity = mOp >= 0.99 ? 1.0 : mOp;
+            targetOpacity = mOp >= 0.90 ? 1.0 : mOp;
             kindFlag = 0.55;
             isDimmedContext = true;
           } else {
@@ -749,12 +1089,15 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
             } else {
               scratchColor.copy(cm === 'natural' ? COLOR_MUSCLE_NATURAL : COLOR_MUSCLE_REST);
             }
-            kindFlag = 0.80;
+            targetOpacity = mOp >= 0.90 ? 1.0 : mOp;
+            kindFlag = 0.68;
           }
         } else {
           scratchColor.copy(COLOR_BONE_BASE);
           if (iso && hasAnyHighlight) {
             targetOpacity = Math.min(targetOpacity, 0.32);
+          } else if (sOp >= 0.90) {
+            targetOpacity = 1.0;
           }
           kindFlag = 0.25;
         }
@@ -762,7 +1105,7 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
 
       // Hover state: +4% gentle lightness lift + emphasized #231F1B ink outline
       if (isHovered) {
-        if (!useVertexColors) {
+        if (activeSplitMode === 0) {
           scratchColor.offsetHSL(0, 0, 0.04);
         }
         kindFlag = 1.0;
@@ -770,27 +1113,91 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
 
       material.color.copy(scratchColor);
 
-      if (material.vertexColors !== useVertexColors) {
-        material.vertexColors = useVertexColors;
-        material.needsUpdate = true;
-      }
-
       const transparent = targetOpacity < 0.99;
       if (material.transparent !== transparent) {
         material.transparent = transparent;
         material.needsUpdate = true;
       }
       material.opacity = targetOpacity;
-      material.depthWrite = !transparent || targetOpacity > 0.6;
+      material.depthWrite = !transparent;
 
       idNormalMat.uniforms.uKindFlag.value = kindFlag;
+      if (kind === 'muscle' && isDimmedContext && !isHovered && !isSelected) {
+        idNormalMat.uniforms.uIdRG.value.copy(DIMMED_MUSCLE_GROUP_ID);
+      } else if (
+        kind === 'bone' &&
+        !isPrimaryBone &&
+        !isSubBone &&
+        !isWarningBone &&
+        !isHovered &&
+        !isSelected
+      ) {
+        idNormalMat.uniforms.uIdRG.value.copy(DIMMED_BONE_GROUP_ID);
+      } else {
+        idNormalMat.uniforms.uIdRG.value.copy(ownIdRG);
+      }
+
+      // Dynamic active depth clearance to prevent overlap cutouts on highlighted layers
+      if (kind === 'muscle') {
+        if (name.includes('latissimus dorsi')) {
+          const lift = isHighlighted || isSelected ? 5.2 : 0.0;
+          mesh.position.y = basePositionY + lift;
+          const activeOffset = lift > 0 ? -3.0 : 0.0;
+          material.polygonOffset = lift > 0;
+          material.polygonOffsetFactor = activeOffset;
+          material.polygonOffsetUnits = activeOffset;
+          idNormalMat.polygonOffset = lift > 0;
+          idNormalMat.polygonOffsetFactor = activeOffset;
+          idNormalMat.polygonOffsetUnits = activeOffset;
+        } else if (name.includes('gluteus medius')) {
+          const lift = isHighlighted || isSelected ? 1.6 : 0.0;
+          mesh.position.y = basePositionY + lift;
+          const activeOffset = lift > 0 ? -2.5 : 0.0;
+          material.polygonOffset = lift > 0;
+          material.polygonOffsetFactor = activeOffset;
+          material.polygonOffsetUnits = activeOffset;
+          idNormalMat.polygonOffset = lift > 0;
+          idNormalMat.polygonOffsetFactor = activeOffset;
+          idNormalMat.polygonOffsetUnits = activeOffset;
+        } else if (name.includes('external oblique')) {
+          // Recede slightly when pectoralis major is highlighted so abdominal pec head stays island-free
+          mesh.position.y = basePositionY + (hasActivePectoralisMajor && !isHighlighted ? 2.8 : 0.0);
+        } else if (name.includes('rectus abdominis')) {
+          // Sit cleanly behind external oblique at rest; return to anatomical plane when selected
+          mesh.position.y = basePositionY + (isHighlighted || isSelected ? -4.5 : 0.0);
+        }
+      }
 
       if (nprUniforms) {
-        nprUniforms.uFiberOpacity.value =
-          !showFiberLines || isTendon || isDimmedContext ? 0.0 : isHighlighted ? 0.30 : 0.24;
-        nprUniforms.uTendonMix.value =
-          useVertexColors || isTendon || isDimmedContext ? 0.0 : 0.22;
-        nprUniforms.uCavityStrength.value = isDimmedContext ? 0.08 : 0.18;
+        nprUniforms.uSplitMode.value = isDimmedContext ? 0 : activeSplitMode;
+        nprUniforms.uShowBundleDividers.value = isDimmedContext ? 0.0 : showDividers;
+        if (activeSplitMode === 1 && splitSpec) {
+          nprUniforms.uSplitAxis.value.set(
+            0,
+            splitSpec.axis === 'y' ? 1 : 0,
+            splitSpec.axis === 'z' ? 1 : 0,
+          );
+          nprUniforms.uSplitCuts.value.set(splitSpec.cuts[0], splitSpec.cuts[1]);
+        }
+        if (activeSplitMode > 0) {
+          nprUniforms.uBundleColor0.value.copy(bundleScratch[0]);
+          nprUniforms.uBundleColor1.value.copy(bundleScratch[1]);
+          nprUniforms.uBundleColor2.value.copy(bundleScratch[2]);
+        }
+
+        if (isDimmedContext) {
+          nprUniforms.uCavityStrength.value = 0.0;
+          nprUniforms.uFiberOpacity.value = 0.0;
+          nprUniforms.uTendonMix.value = 0.0;
+        } else if (isHighlighted) {
+          nprUniforms.uCavityStrength.value = 0.08;
+          nprUniforms.uFiberOpacity.value = showFiberLines && !isTendon ? 0.14 : 0.0;
+          nprUniforms.uTendonMix.value = activeSplitMode > 0 || isTendon ? 0.0 : 0.14;
+        } else {
+          nprUniforms.uCavityStrength.value = 0.06;
+          nprUniforms.uFiberOpacity.value = showFiberLines && !isTendon ? 0.10 : 0.0;
+          nprUniforms.uTendonMix.value = isTendon ? 0.0 : 0.10;
+        }
       }
     }
   }, []);
@@ -909,6 +1316,9 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
     // 2-Pass Screen-Space Contour & Crease Composite targets
     const rtWidth = Math.max(1, Math.floor(width * dpr));
     const rtHeight = Math.max(1, Math.floor(height * dpr));
+    const idScale = Math.min(2.0, Math.max(dpr, 1.5));
+    const idRtWidth = Math.max(1, Math.floor(width * idScale));
+    const idRtHeight = Math.max(1, Math.floor(height * idScale));
 
     const colorTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
       minFilter: THREE.LinearFilter,
@@ -919,7 +1329,7 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
       samples: renderer.capabilities.isWebGL2 ? 4 : 0,
     });
 
-    const idNormalTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
+    const idNormalTarget = new THREE.WebGLRenderTarget(idRtWidth, idRtHeight, {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
       format: THREE.RGBAFormat,
@@ -934,8 +1344,8 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
       uniforms: {
         tColor: { value: colorTarget.texture },
         tIdNormal: { value: idNormalTarget.texture },
-        uTexelSize: { value: new THREE.Vector2(1 / rtWidth, 1 / rtHeight) },
-        uDpr: { value: dpr },
+        uIdTexelSize: { value: new THREE.Vector2(1 / idRtWidth, 1 / idRtHeight) },
+        uIdScale: { value: idScale },
       },
       vertexShader: CONTOUR_POST_VERTEX_SHADER,
       fragmentShader: CONTOUR_POST_FRAGMENT_SHADER,
@@ -986,6 +1396,90 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
     const loader = new GLTFLoader();
     let disposed = false;
 
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let downPos = { x: 0, y: 0 };
+
+    const isDorsalMidlineBone = (boneName: string) =>
+      boneName === 'sacrum' ||
+      boneName === 'coccyx' ||
+      boneName.includes('lumbar vertebra') ||
+      boneName.includes('thoracic vertebra');
+
+    const resolveIntersection = (hit: THREE.Intersection) => {
+      const hitMesh = hit.object as THREE.Mesh;
+      const entry = meshEntriesRef.current.find((e) => e.mesh === hitMesh);
+      if (!entry) return null;
+      let resolvedName = entry.name;
+      if (entry.splitSpec) {
+        const localPt = hit.point.clone();
+        hitMesh.worldToLocal(localPt);
+        resolvedName =
+          resolveSplitBundleAtLocalPoint(entry.name, localPt, entry.sourceBBox) ?? entry.name;
+      }
+      return { entry, meshName: resolvedName, point: hit.point };
+    };
+
+    const raycastFromNdc = (ndcX: number, ndcY: number) => {
+      const visibleMeshes = meshEntriesRef.current.filter((e) => e.mesh.visible).map((e) => e.mesh);
+      if (!visibleMeshes.length) return null;
+
+      pointer.set(ndcX, ndcY);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(visibleMeshes, false);
+      if (!hits.length) return null;
+
+      const primary = resolveIntersection(hits[0]);
+      if (!primary) return null;
+
+      const { layerFilter: lf, colorMode: cm } = latestVisualRef.current;
+      const viewingAnterior = camera.position.z > controls.target.z + 0.1;
+
+      if (
+        lf === 'all' &&
+        cm !== 'xray' &&
+        viewingAnterior &&
+        primary.entry.kind === 'bone' &&
+        isDorsalMidlineBone(primary.entry.name) &&
+        primary.point.z < 0.04
+      ) {
+        for (let hi = 1; hi < hits.length; hi += 1) {
+          const candidate = resolveIntersection(hits[hi]);
+          if (candidate && candidate.entry.kind === 'muscle' && candidate.point.z > -0.02) {
+            return candidate;
+          }
+        }
+        const offsets: Array<[number, number]> = [
+          [-0.012, 0],
+          [0.012, 0],
+          [0, -0.012],
+          [0, 0.012],
+          [-0.02, 0],
+          [0.02, 0],
+        ];
+        for (const [dx, dy] of offsets) {
+          pointer.set(ndcX + dx, ndcY + dy);
+          raycaster.setFromCamera(pointer, camera);
+          const ringHits = raycaster.intersectObjects(visibleMeshes, false);
+          if (ringHits.length > 0) {
+            const ringResolved = resolveIntersection(ringHits[0]);
+            if (
+              ringResolved &&
+              ringResolved.entry.kind === 'muscle' &&
+              (ringResolved.meshName.includes('rectus abdominis') ||
+                ringResolved.meshName.includes('external oblique') ||
+                ringResolved.point.z > -0.02)
+            ) {
+              return ringResolved;
+            }
+          }
+        }
+        return null;
+      }
+
+      return primary;
+    };
+
     const loadModels = async () => {
       try {
         let skelPct = 0;
@@ -1033,7 +1527,6 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
         let nextMeshId = 1;
 
         const registerGroup = (root: THREE.Object3D, kind: 'muscle' | 'bone') => {
-          // Collect source meshes first so replacing monolithic muscles never mutates active traversal
           const sourceMeshes: THREE.Mesh[] = [];
           root.traverse((obj: THREE.Object3D) => {
             if ((obj as THREE.Mesh).isMesh) {
@@ -1052,52 +1545,108 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
               continue;
             }
 
-            if (kind === 'muscle') {
-              const splitParts = splitMonolithicMuscleGeometry(mesh.geometry, spacedName);
-              if (splitParts.size > 0 && mesh.parent) {
-                const parent = mesh.parent;
-                for (const [partMeshName, partGeometry] of splitParts.entries()) {
-                  const { material, uniforms } = createMuscleToonMaterial(partGeometry, muscleGradientMap);
-                  const idNormalMat = createIdNormalMaterial(nextMeshId++, 0.80);
-                  const childMesh = new THREE.Mesh(partGeometry, material);
-                  childMesh.name = partMeshName;
-                  childMesh.position.copy(mesh.position);
-                  childMesh.quaternion.copy(mesh.quaternion);
-                  childMesh.scale.copy(mesh.scale);
-                  childMesh.userData = { meshName: partMeshName, rawName, kind: 'muscle' };
-                  parent.add(childMesh);
-                  entries.push({
-                    mesh: childMesh,
-                    kind: 'muscle',
-                    name: partMeshName,
-                    material,
-                    idNormalMat,
-                    hasVertexSubregions: false,
-                    nprUniforms: uniforms,
-                  });
-                }
-                mesh.visible = false;
-                parent.remove(mesh);
-                mesh.geometry.dispose();
-                continue;
-              }
-            }
-
-            const name = resolveCanonicalMeshName(rawName);
+            const splitSpec = kind === 'muscle' ? getSplitShaderSpec(spacedName) : null;
+            const name = splitSpec ? splitSpec.sourceMeshName : resolveCanonicalMeshName(rawName);
             if (isDuplicateMeshName(name)) {
               mesh.visible = false;
               mesh.parent?.remove(mesh);
               continue;
             }
 
+            const subregionSpec =
+              kind === 'muscle' && !splitSpec ? getSubregionShaderSpec(name) : null;
+
             if (mesh.geometry && !mesh.geometry.attributes.normal) {
               mesh.geometry.computeVertexNormals();
             }
 
+            mesh.geometry.computeBoundingBox();
+            const sourceBBox = mesh.geometry.boundingBox
+              ? mesh.geometry.boundingBox.clone()
+              : new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
+
+            // Close linea alba midline gap cleanly while preserving smooth indexed normals
+            if (
+              kind === 'muscle' &&
+              (name === 'left rectus abdominis' ||
+                name === 'right rectus abdominis' ||
+                name === 'left external oblique' ||
+                name === 'right external oblique')
+            ) {
+              const posAttr = mesh.geometry.getAttribute('position');
+              if (posAttr) {
+                const isExternal = name.includes('external oblique');
+                const fallbackSign = name.startsWith('left') ? 1 : -1;
+                const innerPull = isExternal ? 9.2 : 9.0;
+                const outerFade = isExternal ? 13.5 : 12.5;
+                const targetMid = isExternal ? -0.35 : 0.45;
+                for (let vi = 0; vi < posAttr.count; vi += 1) {
+                  const vx = posAttr.getX(vi);
+                  const ax = Math.abs(vx);
+                  if (ax < outerFade) {
+                    const sign = vx === 0 ? fallbackSign : Math.sign(vx);
+                    let nextX: number;
+                    if (ax <= innerPull) {
+                      nextX = sign * targetMid;
+                    } else {
+                      const t = (ax - innerPull) / (outerFade - innerPull);
+                      const smooth = t * t * (3 - 2 * t);
+                      nextX = sign * (targetMid + (outerFade - targetMid) * smooth);
+                    }
+                    posAttr.setX(vi, nextX);
+                  }
+                }
+                posAttr.needsUpdate = true;
+                mesh.geometry.computeBoundingBox();
+                mesh.geometry.computeBoundingSphere();
+              }
+            }
+
+            const meshId = nextMeshId++;
+            const ownIdRG = new THREE.Vector2(
+              (meshId & 0xff) / 255,
+              ((meshId >> 8) & 0xff) / 255,
+            );
+
             if (kind === 'muscle') {
-              const hasVertexSubregions = applyProceduralSubregionColors(mesh.geometry, name);
-              const { material, uniforms } = createMuscleToonMaterial(mesh.geometry, muscleGradientMap);
-              const idNormalMat = createIdNormalMaterial(nextMeshId++, 0.80);
+              const { material, uniforms } = createMuscleToonMaterial(sourceBBox, muscleGradientMap);
+              const idNormalMat = createIdNormalMaterial(ownIdRG, 0.68);
+
+              const setPolyOffset = (factor: number, units: number) => {
+                material.polygonOffset = true;
+                material.polygonOffsetFactor = factor;
+                material.polygonOffsetUnits = units;
+                idNormalMat.polygonOffset = true;
+                idNormalMat.polygonOffsetFactor = factor;
+                idNormalMat.polygonOffsetUnits = units;
+              };
+
+              if (name.includes('abdominal part of') && name.includes('pectoralis major')) {
+                mesh.position.y -= 8.5;
+                setPolyOffset(-2.8, -2.8);
+              } else if (
+                (name.includes('sternocostal part of') || name.includes('clavicular part of')) &&
+                name.includes('pectoralis major')
+              ) {
+                mesh.position.y -= 2.4;
+                setPolyOffset(-2.5, -2.5);
+              } else if (name.includes('external oblique')) {
+                mesh.position.y -= 0.8;
+                setPolyOffset(-1.0, -1.0);
+              } else if (name.includes('rectus abdominis')) {
+                mesh.position.y += 4.5;
+                setPolyOffset(0.6, 0.6);
+              } else if (name.includes('internal oblique')) {
+                mesh.position.y += 6.5;
+                setPolyOffset(1.5, 1.5);
+              } else if (name.includes('transversus abdominis')) {
+                mesh.position.y += 9.0;
+                setPolyOffset(2.5, 2.5);
+              } else if (name.includes('transversus thoracis')) {
+                mesh.position.y += 7.0;
+                setPolyOffset(2.5, 2.5);
+              }
+
               mesh.material = material;
               mesh.userData = { meshName: name, rawName, kind: 'muscle' };
               entries.push({
@@ -1106,8 +1655,12 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
                 name,
                 material,
                 idNormalMat,
-                hasVertexSubregions,
                 nprUniforms: uniforms,
+                splitSpec,
+                subregionSpec,
+                sourceBBox,
+                ownIdRG,
+                basePositionY: mesh.position.y,
               });
             } else {
               const material = new THREE.MeshToonMaterial({
@@ -1115,7 +1668,7 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
                 gradientMap: boneGradientMap,
                 side: THREE.DoubleSide,
               });
-              const idNormalMat = createIdNormalMaterial(nextMeshId++, 0.25);
+              const idNormalMat = createIdNormalMaterial(ownIdRG, 0.25);
               mesh.material = material;
               mesh.userData = { meshName: name, rawName, kind: 'bone' };
               entries.push({
@@ -1124,8 +1677,12 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
                 name,
                 material,
                 idNormalMat,
-                hasVertexSubregions: false,
                 nprUniforms: null,
+                splitSpec: null,
+                subregionSpec: null,
+                sourceBBox,
+                ownIdRG,
+                basePositionY: mesh.position.y,
               });
             }
           }
@@ -1184,6 +1741,28 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
             ],
           },
           selectMesh: (name: string | null) => onSelectMeshRef.current(name),
+          setCamera: (pos, target) => {
+            cameraLerpRef.current.active = false;
+            camera.position.set(...pos);
+            controls.target.set(...target);
+            controls.update();
+          },
+          raycastAtNdc: (ndcX, ndcY) => {
+            const hit = raycastFromNdc(ndcX, ndcY);
+            if (!hit) return null;
+            return {
+              meshName: hit.meshName,
+              kind: hit.entry.kind,
+              point: [hit.point.x, hit.point.y, hit.point.z],
+            };
+          },
+          setLayerFilter: (lf: LayerFilter) => {
+            onLayerFilterChangeRef.current(lf);
+          },
+          getVisibleCount: () => ({
+            muscles: meshEntriesRef.current.filter((e) => e.kind === 'muscle' && e.mesh.visible).length,
+            bones: meshEntriesRef.current.filter((e) => e.kind === 'bone' && e.mesh.visible).length,
+          }),
         };
 
         applyMaterials();
@@ -1196,22 +1775,11 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
 
     loadModels();
 
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    let downPos = { x: 0, y: 0 };
-
     const raycastVisible = (clientX: number, clientY: number) => {
       const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const visibleMeshes = meshEntriesRef.current.filter((e) => e.mesh.visible).map((e) => e.mesh);
-      const hits = raycaster.intersectObjects(visibleMeshes, false);
-      if (!hits.length) return null;
-      const hitMesh = hits[0].object as THREE.Mesh;
-      const entry = meshEntriesRef.current.find((e) => e.mesh === hitMesh);
-      if (!entry) return null;
-      return { entry, point: hits[0].point };
+      const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+      return raycastFromNdc(ndcX, ndcY);
     };
 
     const handlePointerDown = (e: PointerEvent) => {
@@ -1220,7 +1788,7 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
 
     const handlePointerMove = (e: PointerEvent) => {
       const hit = raycastVisible(e.clientX, e.clientY);
-      const nextName = hit?.entry.name ?? null;
+      const nextName = hit?.meshName ?? null;
       if (nextName !== hoveredNameRef.current) {
         hoveredNameRef.current = nextName;
         onHoverMeshRef.current?.(nextName);
@@ -1245,13 +1813,13 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
       const hit = raycastVisible(e.clientX, e.clientY);
       if (!hit) return;
       if (pinDropRef.current.pinDropMode) {
-        pinDropRef.current.onDropSymptomPin(hit.entry.name, [
+        pinDropRef.current.onDropSymptomPin(hit.meshName, [
           hit.point.x,
           hit.point.y,
           hit.point.z,
         ]);
       } else {
-        onSelectMeshRef.current(hit.entry.name);
+        onSelectMeshRef.current(hit.meshName);
       }
     };
 
@@ -1281,10 +1849,13 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
 
       const nextRtW = Math.max(1, Math.floor(nextW * nextDpr));
       const nextRtH = Math.max(1, Math.floor(nextH * nextDpr));
+      const nextIdScale = Math.min(2.0, Math.max(nextDpr, 1.5));
+      const nextIdW = Math.max(1, Math.floor(nextW * nextIdScale));
+      const nextIdH = Math.max(1, Math.floor(nextH * nextIdScale));
       colorTarget.setSize(nextRtW, nextRtH);
-      idNormalTarget.setSize(nextRtW, nextRtH);
-      postQuadMat.uniforms.uTexelSize.value.set(1 / nextRtW, 1 / nextRtH);
-      postQuadMat.uniforms.uDpr.value = nextDpr;
+      idNormalTarget.setSize(nextIdW, nextIdH);
+      postQuadMat.uniforms.uIdTexelSize.value.set(1 / nextIdW, 1 / nextIdH);
+      postQuadMat.uniforms.uIdScale.value = nextIdScale;
     });
     resizeObserver.observe(host);
 
@@ -1375,7 +1946,11 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
 
   const focusSelectedMesh = () => {
     if (!selectedMeshName) return;
-    const entry = meshEntriesRef.current.find((e) => e.name === selectedMeshName);
+    const entry = meshEntriesRef.current.find(
+      (e) =>
+        e.name === selectedMeshName ||
+        Boolean(e.splitSpec?.bundles.some((b) => b.meshName === selectedMeshName)),
+    );
     if (!entry) return;
     const box = new THREE.Box3().setFromObject(entry.mesh);
     const center = new THREE.Vector3();

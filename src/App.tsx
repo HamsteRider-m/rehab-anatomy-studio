@@ -149,8 +149,8 @@ export default function App() {
   // 3D Viewport controls
   const [colorMode, setColorMode] = useState<ColorMode>('anatobase');
   const [layerFilter, setLayerFilter] = useState<LayerFilter>('all');
-  const [muscleOpacity, setMuscleOpacity] = useState<number>(0.92);
-  const [skeletonOpacity, setSkeletonOpacity] = useState<number>(0.96);
+  const [muscleOpacity, setMuscleOpacity] = useState<number>(1.0);
+  const [skeletonOpacity, setSkeletonOpacity] = useState<number>(1.0);
   const [isolateSelected, setIsolateSelected] = useState<boolean>(false);
   const [bilateralSync, setBilateralSync] = useState<boolean>(true);
   const [showVectorArrows, setShowVectorArrows] = useState<boolean>(true);

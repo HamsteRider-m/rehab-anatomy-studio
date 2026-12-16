@@ -17,10 +17,13 @@ import {
   getPrimarySideAttachmentBones,
   getProceduralSubregionLegend,
   getReverseLinksForStructure,
+  getSplitShaderSpec,
   getStructure,
+  getSubregionShaderSpec,
   hasProceduralSubregions,
   isDuplicateMeshName,
   resolveCanonicalMeshName,
+  resolveSplitBundleAtLocalPoint,
   searchAllAnatomy,
   splitMonolithicMuscleGeometry,
 } from '../src/modules/anatomy-engine';
@@ -150,6 +153,103 @@ describe('Physical muscle partitioning and mineral subregion colors', () => {
       expect(bilateral.size).toBe(unilateral.size * 2);
       expect([...unilateral.keys()].every((name) => name.includes('left'))).toBe(true);
     }
+  });
+
+  it('provides ascending-sorted Option A split shader specs and local-point bundle routing', () => {
+    for (const side of ['left', 'right'] as const) {
+      const gMax = getSplitShaderSpec(`${side} gluteus maximus`)!;
+      expect(gMax).not.toBeNull();
+      expect(gMax.axis).toBe('z');
+      expect(gMax.cuts).toEqual([0.52, 2.0]);
+      expect(gMax.bundles.map((b) => [b.meshName, b.min, b.max])).toEqual([
+        [`lower part of ${side} gluteus maximus`, 0, 0.52],
+        [`upper part of ${side} gluteus maximus`, 0.52, 1],
+      ]);
+
+      const gMed = getSplitShaderSpec(`${side} gluteus medius`)!;
+      expect(gMed).not.toBeNull();
+      expect(gMed.axis).toBe('y');
+      expect(gMed.cuts).toEqual([0.36, 0.67]);
+      expect(gMed.bundles.map((b) => b.meshName)).toEqual([
+        `anterior part of ${side} gluteus medius`,
+        `middle part of ${side} gluteus medius`,
+        `posterior part of ${side} gluteus medius`,
+      ]);
+
+      const lat = getSplitShaderSpec(`${side} latissimus dorsi`)!;
+      expect(lat).not.toBeNull();
+      expect(lat.axis).toBe('z');
+      expect(lat.cuts).toEqual([0.34, 0.67]);
+      expect(lat.bundles.map((b) => b.meshName)).toEqual([
+        `lower thoracolumbar part of ${side} latissimus dorsi`,
+        `lateral costal part of ${side} latissimus dorsi`,
+        `upper thoracic part of ${side} latissimus dorsi`,
+      ]);
+
+      const serratus = getSplitShaderSpec(`${side} serratus anterior`)!;
+      expect(serratus).not.toBeNull();
+      expect(serratus.axis).toBe('z');
+      expect(serratus.cuts).toEqual([0.36, 0.68]);
+      expect(serratus.bundles.map((b) => b.meshName)).toEqual([
+        `lower part of ${side} serratus anterior`,
+        `middle part of ${side} serratus anterior`,
+        `upper part of ${side} serratus anterior`,
+      ]);
+    }
+
+    expect(getSplitShaderSpec('left soleus')).toBeNull();
+
+    const bbox = new THREE.Box3(new THREE.Vector3(-50, 100, 200), new THREE.Vector3(50, 200, 400));
+    expect(resolveSplitBundleAtLocalPoint('left gluteus medius', new THREE.Vector3(0, 115, 300), bbox)).toBe(
+      'anterior part of left gluteus medius',
+    );
+    expect(resolveSplitBundleAtLocalPoint('left gluteus medius', new THREE.Vector3(0, 150, 300), bbox)).toBe(
+      'middle part of left gluteus medius',
+    );
+    expect(resolveSplitBundleAtLocalPoint('left gluteus medius', new THREE.Vector3(0, 185, 300), bbox)).toBe(
+      'posterior part of left gluteus medius',
+    );
+
+    expect(resolveSplitBundleAtLocalPoint('left gluteus maximus', new THREE.Vector3(0, 150, 240), bbox)).toBe(
+      'lower part of left gluteus maximus',
+    );
+    expect(resolveSplitBundleAtLocalPoint('left gluteus maximus', new THREE.Vector3(0, 150, 360), bbox)).toBe(
+      'upper part of left gluteus maximus',
+    );
+    expect(resolveSplitBundleAtLocalPoint('left soleus', new THREE.Vector3(0, 150, 300), bbox)).toBeNull();
+  });
+
+  it('maps all 12 procedural subregion muscles to Option A shader kind codes and mineral colors', () => {
+    const expectedCodes: Array<[string, number]> = [
+      ['left rectus abdominis', 2],
+      ['left external oblique', 3],
+      ['right internal oblique', 3],
+      ['left transversus abdominis', 3],
+      ['left adductor magnus', 4],
+      ['right vastus medialis', 5],
+      ['left sternocleidomastoid', 6],
+      ['right quadratus lumborum', 7],
+      ['left temporalis', 8],
+      ['right subscapularis', 9],
+      ['left gluteus minimus', 10],
+      ['right pectoralis minor', 11],
+    ];
+
+    for (const [name, expectedCode] of expectedCodes) {
+      const spec = getSubregionShaderSpec(name);
+      expect(spec, name).not.toBeNull();
+      expect(spec!.kindCode).toBe(expectedCode);
+      expect(spec!.colors).toHaveLength(3);
+      for (const hex of spec!.colors) {
+        expect(hex).toMatch(/^#[0-9A-F]{6}$/i);
+      }
+      const legendColors = getProceduralSubregionLegend(name).map((item) => item.colorHex);
+      for (const lc of legendColors) {
+        expect(spec!.colors).toContain(lc);
+      }
+    }
+
+    expect(getSubregionShaderSpec('left soleus')).toBeNull();
   });
 });
 

@@ -98,6 +98,44 @@ export function getPhysicalSplitDefinitions(sourceMeshName: string): PhysicalSpl
   }));
 }
 
+export interface SplitShaderSpec {
+  sourceMeshName: string;
+  axis: 'y' | 'z';
+  bundles: PhysicalSplitDefinition[];
+  cuts: [number, number];
+}
+
+export function getSplitShaderSpec(sourceMeshName: string): SplitShaderSpec | null {
+  const definitions = getPhysicalSplitDefinitions(sourceMeshName);
+  if (definitions.length === 0) return null;
+  const bundles = [...definitions].sort((a, b) => a.min - b.min);
+  const cuts: [number, number] =
+    bundles.length >= 3 ? [bundles[0].max, bundles[1].max] : [bundles[0].max, 2.0];
+  return {
+    sourceMeshName: bundles[0].sourceMeshName,
+    axis: bundles[0].axis,
+    bundles,
+    cuts,
+  };
+}
+
+export function resolveSplitBundleAtLocalPoint(
+  sourceMeshName: string,
+  localPoint: THREE.Vector3,
+  bbox: THREE.Box3,
+): string | null {
+  const spec = getSplitShaderSpec(sourceMeshName);
+  if (!spec) return null;
+  const minVal = bbox.min[spec.axis];
+  const maxVal = bbox.max[spec.axis];
+  const span = maxVal - minVal;
+  const rawT = span > 0 ? (localPoint[spec.axis] - minVal) / span : 0;
+  const t = Math.min(1, Math.max(0, rawT));
+  if (t < spec.cuts[0]) return spec.bundles[0].meshName;
+  if (t < spec.cuts[1]) return spec.bundles[1].meshName;
+  return spec.bundles[spec.bundles.length - 1].meshName;
+}
+
 /**
  * Split triangles by their centroids in the raw GLB coordinate system.
  * The returned geometries are deliberately non-indexed so no triangle can straddle two bundles.
@@ -246,6 +284,72 @@ function getSubregionKind(canonicalName: string): SubregionKind | null {
 
 export function hasProceduralSubregions(canonicalName: string): boolean {
   return getSubregionKind(canonicalName) !== null;
+}
+
+export interface SubregionShaderSpec {
+  kindCode: number;
+  colors: [string, string, string];
+}
+
+const SUBREGION_SHADER_SPECS: Record<SubregionKind, SubregionShaderSpec> = {
+  rectus_abdominis: {
+    kindCode: 2,
+    colors: [MINERAL_PALETTE.bengara, MINERAL_PALETTE.tendon, MINERAL_PALETTE.tendon],
+  },
+  external_oblique: {
+    kindCode: 3,
+    colors: [MINERAL_PALETTE.karecha, MINERAL_PALETTE.tendon, MINERAL_PALETTE.tendon],
+  },
+  internal_oblique: {
+    kindCode: 3,
+    colors: [MINERAL_PALETTE.yanagi, MINERAL_PALETTE.tendon, MINERAL_PALETTE.tendon],
+  },
+  transversus_abdominis: {
+    kindCode: 3,
+    colors: [MINERAL_PALETTE.asagi, MINERAL_PALETTE.tendon, MINERAL_PALETTE.tendon],
+  },
+  adductor_magnus: {
+    kindCode: 4,
+    colors: [MINERAL_PALETTE.bengara, MINERAL_PALETTE.ainezumi, MINERAL_PALETTE.tendon],
+  },
+  vastus_medialis: {
+    kindCode: 5,
+    colors: [MINERAL_PALETTE.bengara, MINERAL_PALETTE.ainezumi, MINERAL_PALETTE.tendon],
+  },
+  sternocleidomastoid: {
+    kindCode: 6,
+    colors: [MINERAL_PALETTE.bengara, MINERAL_PALETTE.ainezumi, MINERAL_PALETTE.tendon],
+  },
+  quadratus_lumborum: {
+    kindCode: 7,
+    colors: [MINERAL_PALETTE.karecha, MINERAL_PALETTE.ainezumi, MINERAL_PALETTE.tendon],
+  },
+  temporalis: {
+    kindCode: 8,
+    colors: [MINERAL_PALETTE.bengara, MINERAL_PALETTE.yanagi, MINERAL_PALETTE.tendon],
+  },
+  subscapularis: {
+    kindCode: 9,
+    colors: [MINERAL_PALETTE.shion, MINERAL_PALETTE.ainezumi, MINERAL_PALETTE.tendon],
+  },
+  gluteus_minimus: {
+    kindCode: 10,
+    colors: [MINERAL_PALETTE.bengara, MINERAL_PALETTE.shion, MINERAL_PALETTE.tendon],
+  },
+  pectoralis_minor: {
+    kindCode: 11,
+    colors: [MINERAL_PALETTE.karecha, MINERAL_PALETTE.tohaku, MINERAL_PALETTE.tendon],
+  },
+};
+
+export function getSubregionShaderSpec(canonicalName: string): SubregionShaderSpec | null {
+  const kind = getSubregionKind(canonicalName);
+  if (!kind) return null;
+  const spec = SUBREGION_SHADER_SPECS[kind];
+  return {
+    kindCode: spec.kindCode,
+    colors: [...spec.colors] as [string, string, string],
+  };
 }
 
 export function getProceduralSubregionLegend(
