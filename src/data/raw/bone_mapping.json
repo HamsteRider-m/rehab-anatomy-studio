@@ -1204,5 +1204,17 @@
     "originalName": "xiphoid process",
     "fmaId": "FMA7488",
     "bpId": "BP7865"
+  },
+  {
+    "name": "sacrum",
+    "originalName": "sacrum",
+    "fmaId": "FMA16202",
+    "bpId": "FJ6484"
+  },
+  {
+    "name": "coccyx",
+    "originalName": "coccyx",
+    "fmaId": "FMA20225",
+    "bpId": "FJ6484-coccyx"
   }
 ]

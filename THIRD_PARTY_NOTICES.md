@@ -7,6 +7,7 @@
   - Files: `public/models/anatomy.glb` (467 muscles/tendons), `public/models/skeleton.glb` (201 bones), `src/data/raw/mesh_mapping.json`, `src/data/raw/bone_mapping.json`, `src/data/raw/filtered_muscles.json`
 - **BodyParts3D** (Database Center for Life Science, DBCLS, The University of Tokyo): **CC BY-SA 2.1 Japan**
   - Upstream anatomical mesh geometry and FMA/BP3D ontology identifiers.
+  - `public/models/sacrum_coccyx.glb` (`sacrum` FMA16202 + `coccyx` FMA20225) generated reproducibly via `scripts/build-sacrum-coccyx-glb.py` from BodyParts3D `FJ6484` Sacrum (`https://commons.wikimedia.org/wiki/File:BodyParts3D_FJ6484_Sacrum.stl`, CC BY-SA 2.1 Japan).
 - **Z-Anatomy**: **CC BY-SA 4.0**
   - Upstream anatomical mesh refinements and labeling.
 
