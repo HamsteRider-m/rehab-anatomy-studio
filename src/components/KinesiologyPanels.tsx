@@ -6,7 +6,6 @@ import {
   Download,
   Focus,
   MapPin,
-  ShieldAlert,
   Trash2,
   X,
 } from 'lucide-react';
@@ -49,69 +48,59 @@ export const PostureInspector: React.FC<PostureInspectorProps> = ({
   const stressedBones = matchMeshesByPatterns(pattern.stressedBonePatterns, 'bone').slice(0, 12);
 
   return (
-    <aside className="inspector">
-      <div className="inspector-header">
-        <div className="inspector-title-group">
-          <div className="inspector-kicker">体态解剖对照 · Posture Imbalance</div>
-          <h2 className="inspector-title">{pattern.titleZh}</h2>
-          <div className="inspector-subtitle">{pattern.titleEn}</div>
+    <aside className="inspector" aria-label="体态失衡图版说明">
+      <div className="folio-head">
+        <div className="folio-title-wrap">
+          <h2 className="folio-h2">{pattern.titleZh}</h2>
+          <div className="folio-latin">{pattern.titleEn}</div>
+          <div className="folio-meta-line">{pattern.tags.join(' · ')}</div>
         </div>
-        <button className="icon-btn" onClick={onClose} title="返回解剖视图">
-          <X size={16} />
+        <div className="folio-head-actions">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            title="返回解剖视图"
+            aria-label="返回解剖视图"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      </div>
+
+      <div className="folio-actions-bar">
+        <button
+          type="button"
+          className={`underline-action-btn ${isolateSelected ? 'active' : ''}`}
+          onClick={onToggleIsolate}
+        >
+          <Focus size={13} />
+          隔离失衡肌群
         </button>
       </div>
 
-      <div className="inspector-body">
-        <div className="badge-row">
-          {pattern.tags.map((t) => (
-            <span key={t} className="tag-pill muscle">
-              {t}
-            </span>
-          ))}
+      {pattern.safetyNote && (
+        <div className="clinical-note-block">
+          <h3 className="clinical-note-title">临床与结构护栏</h3>
+          <p className="clinical-note-text">{pattern.safetyNote}</p>
         </div>
+      )}
 
-        <div className="action-strip">
-          <button
-            className={`soft-btn ${isolateSelected ? 'active' : ''}`}
-            onClick={onToggleIsolate}
-          >
-            <Focus size={13} />
-            隔离失衡肌群
-          </button>
-        </div>
+      <dl className="folio-dl">
+        <dt>失衡机制</dt>
+        <dd>{pattern.summaryZh}</dd>
 
-        {pattern.safetyNote && (
-          <div className="coach-safety-callout">
-            <div className="coach-safety-head">
-              <ShieldAlert size={14} />
-              <span>临床与结构护栏</span>
-            </div>
-            <p className="detail-text" style={{ fontSize: 12.2 }}>
-              {pattern.safetyNote}
-            </p>
-          </div>
-        )}
-
-        <div className="detail-card">
-          <div className="detail-card-title">失衡机制解析</div>
-          <p className="detail-text">{pattern.summaryZh}</p>
-        </div>
-
-        <div className="detail-card">
-          <div className="detail-card-title">
-            <span>过紧 / 缩短肌（暖红 #bb5d5d · 需降张松解）</span>
-            <span>{tightMuscles.length}</span>
-          </div>
-          <p className="detail-text" style={{ fontSize: 12, color: 'var(--ab-ink-light)', marginBottom: 6 }}>
-            {pattern.releaseCue}
-          </p>
-          <div className="chip-list">
+        <dt>过紧缩短</dt>
+        <dd>
+          <div>{pattern.releaseCue}</div>
+          <div className="folio-link-list">
             {tightMuscles.slice(0, 12).map((name) => {
               const rec = getStructure(name);
               return (
                 <button
+                  type="button"
                   key={name}
-                  className="entity-chip agonist-chip"
+                  className="folio-inline-link role-primary"
                   onClick={() => onSelectStructure(name)}
                 >
                   {rec ? getDisplayTitle(rec, lang) : name}
@@ -119,23 +108,19 @@ export const PostureInspector: React.FC<PostureInspectorProps> = ({
               );
             })}
           </div>
-        </div>
+        </dd>
 
-        <div className="detail-card">
-          <div className="detail-card-title">
-            <span>拉长 / 薄弱肌（冷蓝 #5d7dbb · 需激活强化）</span>
-            <span>{weakMuscles.length}</span>
-          </div>
-          <p className="detail-text" style={{ fontSize: 12, color: 'var(--ab-ink-light)', marginBottom: 6 }}>
-            {pattern.activateCue}
-          </p>
-          <div className="chip-list">
+        <dt>拉长薄弱</dt>
+        <dd>
+          <div>{pattern.activateCue}</div>
+          <div className="folio-link-list">
             {weakMuscles.slice(0, 12).map((name) => {
               const rec = getStructure(name);
               return (
                 <button
+                  type="button"
                   key={name}
-                  className="entity-chip bone-chip"
+                  className="folio-inline-link role-sub"
                   onClick={() => onSelectStructure(name)}
                 >
                   {rec ? getDisplayTitle(rec, lang) : name}
@@ -143,31 +128,31 @@ export const PostureInspector: React.FC<PostureInspectorProps> = ({
               );
             })}
           </div>
-        </div>
+        </dd>
 
         {stressedBones.length > 0 && (
-          <div className="detail-card">
-            <div className="detail-card-title">
-              <span>受压 / 偏移骨骼关节（琥珀 #c9a55d）</span>
-              <span>{stressedBones.length}</span>
-            </div>
-            <div className="chip-list">
-              {stressedBones.map((name) => {
-                const rec = getStructure(name);
-                return (
-                  <button
-                    key={name}
-                    className="entity-chip antagonist-chip"
-                    onClick={() => onSelectStructure(name)}
-                  >
-                    {rec ? getDisplayTitle(rec, lang) : name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <>
+            <dt>受压骨骼</dt>
+            <dd>
+              <div className="folio-link-list" style={{ marginTop: 0 }}>
+                {stressedBones.map((name) => {
+                  const rec = getStructure(name);
+                  return (
+                    <button
+                      type="button"
+                      key={name}
+                      className="folio-inline-link role-warn"
+                      onClick={() => onSelectStructure(name)}
+                    >
+                      {rec ? getDisplayTitle(rec, lang) : name}
+                    </button>
+                  );
+                })}
+              </div>
+            </dd>
+          </>
         )}
-      </div>
+      </dl>
     </aside>
   );
 };
@@ -199,80 +184,77 @@ export const CompensationInspector: React.FC<CompensationInspectorProps> = ({
   const overloadedBones = matchMeshesByPatterns(compCase.overloadedBonePatterns, 'bone').slice(0, 10);
 
   return (
-    <aside className="inspector">
-      <div className="inspector-header">
-        <div className="inspector-title-group">
-          <div className="inspector-kicker">代偿解剖专题 · Compensation Audit</div>
-          <h2 className="inspector-title">{compCase.titleZh}</h2>
-          <div className="inspector-subtitle">常见诱发场景：{compCase.triggerAction}</div>
+    <aside className="inspector" aria-label="发力代偿图版说明">
+      <div className="folio-head">
+        <div className="folio-title-wrap">
+          <h2 className="folio-h2">{compCase.titleZh}</h2>
+          <div className="folio-latin">{compCase.titleEn}</div>
+          <div className="folio-meta-line">常见诱发场景：{compCase.triggerAction}</div>
         </div>
-        <button className="icon-btn" onClick={onClose} title="返回解剖视图">
-          <X size={16} />
+        <div className="folio-head-actions">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            title="返回解剖视图"
+            aria-label="返回解剖视图"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      </div>
+
+      <div className="comp-mode-switch" role="group" aria-label="募集对照模式">
+        <button
+          type="button"
+          className={`comp-mode-btn ${viewMode === 'ideal' ? 'active-ideal' : ''}`}
+          onClick={() => onViewModeChange('ideal')}
+        >
+          <CheckCircle2 size={14} />
+          理想募集模式
+        </button>
+        <button
+          type="button"
+          className={`comp-mode-btn ${viewMode === 'compensation' ? 'active-comp' : ''}`}
+          onClick={() => onViewModeChange('compensation')}
+        >
+          <AlertTriangle size={14} />
+          代偿抢工现场
         </button>
       </div>
 
-      <div className="inspector-body">
-        {/* 1-Click Ideal vs Compensation 3D Comparison Switch */}
-        <div className="comp-mode-switch">
-          <button
-            className={`comp-mode-btn ${viewMode === 'ideal' ? 'active-ideal' : ''}`}
-            onClick={() => onViewModeChange('ideal')}
-          >
-            <CheckCircle2 size={14} />
-            理想募集模式
-          </button>
-          <button
-            className={`comp-mode-btn ${viewMode === 'compensation' ? 'active-comp' : ''}`}
-            onClick={() => onViewModeChange('compensation')}
-          >
-            <AlertTriangle size={14} />
-            代偿抢工现场
-          </button>
+      <div className="folio-actions-bar">
+        <button
+          type="button"
+          className={`underline-action-btn ${isolateSelected ? 'active' : ''}`}
+          onClick={onToggleIsolate}
+        >
+          <Focus size={13} />
+          隔离相关肌群
+        </button>
+      </div>
+
+      {compCase.safetyNote && (
+        <div className="clinical-note-block">
+          <h3 className="clinical-note-title">安全护栏</h3>
+          <p className="clinical-note-text">{compCase.safetyNote}</p>
         </div>
+      )}
 
-        <div className="action-strip">
-          <button
-            className={`soft-btn ${isolateSelected ? 'active' : ''}`}
-            onClick={onToggleIsolate}
-          >
-            <Focus size={13} />
-            隔离相关肌群
-          </button>
-        </div>
+      <dl className="folio-dl">
+        <dt>{viewMode === 'ideal' ? '理想机制' : '代偿机制'}</dt>
+        <dd>{viewMode === 'ideal' ? compCase.idealMechanism : compCase.compensationMechanism}</dd>
 
-        {compCase.safetyNote && (
-          <div className="coach-safety-callout">
-            <div className="coach-safety-head">
-              <ShieldAlert size={14} />
-              <span>安全护栏</span>
-            </div>
-            <p className="detail-text" style={{ fontSize: 12.2 }}>
-              {compCase.safetyNote}
-            </p>
-          </div>
-        )}
-
-        <div className="detail-card">
-          <div className="detail-card-title">
-            {viewMode === 'ideal' ? '当前 3D 视图：理想发力机制' : '当前 3D 视图：代偿抢工机制'}
-          </div>
-          <p className="detail-text">
-            {viewMode === 'ideal' ? compCase.idealMechanism : compCase.compensationMechanism}
-          </p>
-        </div>
-
-        <div className="detail-card">
-          <div className="detail-card-title">
-            <span>应发力主导肌（理想态红标）</span>
-            <span>{intended.length}</span>
-          </div>
-          <div className="chip-list">
+        <dt>主导肌</dt>
+        <dd>
+          <div className="folio-link-list" style={{ marginTop: 0 }}>
             {intended.map((name) => {
               const rec = getStructure(name);
               return (
                 <button
+                  type="button"
                   key={name}
-                  className="entity-chip agonist-chip"
+                  className="folio-inline-link role-primary"
                   onClick={() => onSelectStructure(name)}
                 >
                   {rec ? getDisplayTitle(rec, lang) : name}
@@ -280,20 +262,18 @@ export const CompensationInspector: React.FC<CompensationInspectorProps> = ({
               );
             })}
           </div>
-        </div>
+        </dd>
 
-        <div className="detail-card">
-          <div className="detail-card-title">
-            <span>抢工代偿肌（代偿态琥珀标）</span>
-            <span>{hijackers.length}</span>
-          </div>
-          <div className="chip-list">
+        <dt>代偿肌</dt>
+        <dd>
+          <div className="folio-link-list" style={{ marginTop: 0 }}>
             {hijackers.map((name) => {
               const rec = getStructure(name);
               return (
                 <button
+                  type="button"
                   key={name}
-                  className="entity-chip antagonist-chip"
+                  className="folio-inline-link role-warn"
                   onClick={() => onSelectStructure(name)}
                 >
                   {rec ? getDisplayTitle(rec, lang) : name}
@@ -301,59 +281,62 @@ export const CompensationInspector: React.FC<CompensationInspectorProps> = ({
               );
             })}
           </div>
-        </div>
+        </dd>
 
         {stabilizers.length > 0 && (
-          <div className="detail-card">
-            <div className="detail-card-title">
-              <span>协同稳定肌</span>
-              <span>{stabilizers.length}</span>
-            </div>
-            <div className="chip-list">
-              {stabilizers.map((name) => {
-                const rec = getStructure(name);
-                return (
-                  <button
-                    key={name}
-                    className="entity-chip bone-chip"
-                    onClick={() => onSelectStructure(name)}
-                  >
-                    {rec ? getDisplayTitle(rec, lang) : name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <>
+            <dt>协同稳定</dt>
+            <dd>
+              <div className="folio-link-list" style={{ marginTop: 0 }}>
+                {stabilizers.map((name) => {
+                  const rec = getStructure(name);
+                  return (
+                    <button
+                      type="button"
+                      key={name}
+                      className="folio-inline-link role-sub"
+                      onClick={() => onSelectStructure(name)}
+                    >
+                      {rec ? getDisplayTitle(rec, lang) : name}
+                    </button>
+                  );
+                })}
+              </div>
+            </dd>
+          </>
         )}
 
         {overloadedBones.length > 0 && (
-          <div className="detail-card">
-            <div className="detail-card-title">受压骨骼/关节</div>
-            <div className="chip-list">
-              {overloadedBones.map((name) => {
-                const rec = getStructure(name);
-                return (
-                  <button
-                    key={name}
-                    className="entity-chip"
-                    onClick={() => onSelectStructure(name)}
-                  >
-                    {rec ? getDisplayTitle(rec, lang) : name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <>
+            <dt>受压骨骼</dt>
+            <dd>
+              <div className="folio-link-list" style={{ marginTop: 0 }}>
+                {overloadedBones.map((name) => {
+                  const rec = getStructure(name);
+                  return (
+                    <button
+                      type="button"
+                      key={name}
+                      className="folio-inline-link"
+                      onClick={() => onSelectStructure(name)}
+                    >
+                      {rec ? getDisplayTitle(rec, lang) : name}
+                    </button>
+                  );
+                })}
+              </div>
+            </dd>
+          </>
         )}
+      </dl>
 
-        <div className="detail-card">
-          <div className="detail-card-title">现场纠偏清单</div>
-          <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12.4, lineHeight: 1.6 }}>
-            {compCase.correctionCues.map((cue, idx) => (
-              <li key={idx}>{cue}</li>
-            ))}
-          </ul>
-        </div>
+      <div className="folio-section">
+        <h3 className="folio-section-title">现场纠偏要点</h3>
+        <ul className="folio-list-ul">
+          {compCase.correctionCues.map((cue, idx) => (
+            <li key={idx}>{cue}</li>
+          ))}
+        </ul>
       </div>
     </aside>
   );
@@ -399,18 +382,6 @@ export const SymptomLocatorInspector: React.FC<SymptomLocatorInspectorProps> = (
   const [copied, setCopied] = useState(false);
   const activePin = pins.find((p) => p.id === activePinId) ?? pins[0] ?? null;
 
-  const handleCopyMd = async () => {
-    const md = exportSymptomSummaryMarkdown(pins);
-    try {
-      await navigator.clipboard.writeText(md);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // fallback download
-      handleDownloadMd();
-    }
-  };
-
   const handleDownloadMd = () => {
     const md = exportSymptomSummaryMarkdown(pins);
     const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
@@ -422,191 +393,162 @@ export const SymptomLocatorInspector: React.FC<SymptomLocatorInspectorProps> = (
     URL.revokeObjectURL(url);
   };
 
+  const handleCopyMd = async () => {
+    const md = exportSymptomSummaryMarkdown(pins);
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      handleDownloadMd();
+    }
+  };
+
   return (
-    <aside className="inspector">
-      <div className="inspector-header">
-        <div className="inspector-title-group">
-          <div className="inspector-kicker">3D 症状定位板 · Symptom Locator</div>
-          <h2 className="inspector-title">表面标点与体感转译</h2>
-          <div className="inspector-subtitle">整合数字疼痛人体图 + 解剖定位板</div>
+    <aside className="inspector" aria-label="3D 症状定位板">
+      <div className="folio-head">
+        <div className="folio-title-wrap">
+          <h2 className="folio-h2">表面标点与体感转译</h2>
+          <div className="folio-latin">3D Surface Symptom Locator</div>
         </div>
       </div>
 
-      <div className="inspector-body">
+      <div className="folio-actions-bar">
         <button
-          className={`soft-btn ${pinDropMode ? 'active' : ''}`}
-          style={{ width: '100%', justifyContent: 'center', padding: '8px 10px', fontWeight: 600 }}
+          type="button"
+          className={`underline-action-btn ${pinDropMode ? 'active' : ''}`}
           onClick={onTogglePinDropMode}
         >
           <MapPin size={14} />
-          {pinDropMode ? '正在标点模式：请直接点击左侧 3D 人体表面' : '开启 3D 表面点击打点'}
+          {pinDropMode ? '正在标点：请点击左侧 3D 人体表面' : '开启 3D 表面点击打点'}
         </button>
+      </div>
 
-        {/* Draft Pin Settings */}
-        <div className="detail-card">
-          <div className="detail-card-title">新标点预设属性</div>
-          <div className="coach-filter-row" style={{ marginBottom: 8 }}>
-            {(Object.keys(SYMPTOM_TYPE_META) as SymptomType[]).map((t) => (
+      <div className="folio-section">
+        <h3 className="folio-section-title">新标点预设属性</h3>
+        <div className="symptom-type-row">
+          {(Object.keys(SYMPTOM_TYPE_META) as SymptomType[]).map((t) => (
+            <button
+              type="button"
+              key={t}
+              className={`symptom-type-btn ${draftType === t ? 'active' : ''}`}
+              onClick={() => onDraftTypeChange(t)}
+            >
+              {SYMPTOM_TYPE_META[t].labelZh}
+            </button>
+          ))}
+        </div>
+
+        <div className="slider-row" style={{ marginBottom: 10 }}>
+          <div className="slider-label-row">
+            <span>体感强度 (NRS 0–10)</span>
+            <strong>{draftIntensity} / 10</strong>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={10}
+            value={draftIntensity}
+            onChange={(e) => onDraftIntensityChange(Number(e.target.value))}
+          />
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <input
+            type="text"
+            className="folio-input"
+            value={draftTrigger}
+            onChange={(e) => onDraftTriggerChange(e.target.value)}
+            placeholder="触发动作或方向（如：久坐起身、屈髋 80°、下楼梯）"
+          />
+          <select
+            className="folio-select"
+            value={draftConfidence}
+            onChange={(e) => onDraftConfidenceChange(e.target.value as ConfidenceLevel)}
+          >
+            {(Object.keys(CONFIDENCE_LABELS) as ConfidenceLevel[]).map((c) => (
+              <option key={c} value={c}>
+                {CONFIDENCE_LABELS[c]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {activePin && (
+        <div className="folio-section">
+          <div className="folio-section-title">
+            <span>选中标点 · HPI 结构化转译</span>
+            <button
+              type="button"
+              className="search-clear-btn"
+              onClick={() => onDeletePin(activePin.id)}
+              title="删除此标点"
+              aria-label="删除此标点"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+          <p className="folio-body-text">{translatePinToHpiLine(activePin)}</p>
+          <div className="folio-actions-bar" style={{ borderBottom: 'none', paddingBottom: 6 }}>
+            <button
+              type="button"
+              className="underline-action-btn"
+              onClick={() => onSelectStructure(activePin.meshName)}
+            >
+              查看该解剖结构详情
+            </button>
+          </div>
+          <textarea
+            className="folio-note-textarea"
+            style={{ minHeight: 60 }}
+            placeholder="补充当时体感、持续时间或缓解方式…"
+            value={activePin.note}
+            onChange={(e) => onUpdatePinNote(activePin.id, e.target.value)}
+          />
+        </div>
+      )}
+
+      <div className="folio-section">
+        <h3 className="folio-section-title">已标记位置 ({pins.length})</h3>
+        {pins.length === 0 ? (
+          <p className="folio-body-text" style={{ color: 'var(--ras-ink-secondary)' }}>
+            点击上方「开启 3D 表面点击打点」，然后在 3D 人体模型任意位置单击即可锚定记录。
+          </p>
+        ) : (
+          <div>
+            {pins.map((p) => (
               <button
-                key={t}
-                className={`coach-filter-chip ${draftType === t ? 'active' : ''}`}
-                onClick={() => onDraftTypeChange(t)}
+                type="button"
+                key={p.id}
+                className={`monograph-list-card ${activePin?.id === p.id ? 'selected' : ''}`}
+                onClick={() => onSelectPin(p)}
               >
-                {SYMPTOM_TYPE_META[t].labelZh}
+                <div className="monograph-list-title">
+                  {p.feltLocation} · {SYMPTOM_TYPE_META[p.symptomType].labelZh.split(' ')[0]}{' '}
+                  {p.intensity}/10
+                </div>
+                <div className="monograph-list-meta">
+                  {p.triggerDirection} · {p.conceptId}
+                </div>
               </button>
             ))}
           </div>
-
-          <div className="slider-row" style={{ marginBottom: 8 }}>
-            <div className="slider-label-row">
-              <span>体感强度 (NRS 0–10)</span>
-              <strong>{draftIntensity} / 10</strong>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={10}
-              value={draftIntensity}
-              onChange={(e) => onDraftIntensityChange(Number(e.target.value))}
-            />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <input
-              type="text"
-              value={draftTrigger}
-              onChange={(e) => onDraftTriggerChange(e.target.value)}
-              placeholder="触发动作/方向（如：久坐起身、屈髋 80°、下楼梯）"
-              style={{
-                height: 30,
-                padding: '0 8px',
-                borderRadius: 'var(--ab-radius-sm)',
-                border: '1px solid var(--ab-border)',
-                background: 'var(--ab-bg)',
-                fontSize: 12,
-              }}
-            />
-            <select
-              value={draftConfidence}
-              onChange={(e) => onDraftConfidenceChange(e.target.value as ConfidenceLevel)}
-              style={{
-                height: 30,
-                padding: '0 8px',
-                borderRadius: 'var(--ab-radius-sm)',
-                border: '1px solid var(--ab-border)',
-                background: 'var(--ab-bg)',
-                fontSize: 12,
-              }}
-            >
-              {(Object.keys(CONFIDENCE_LABELS) as ConfidenceLevel[]).map((c) => (
-                <option key={c} value={c}>
-                  {CONFIDENCE_LABELS[c]}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Active Pin HPI Card */}
-        {activePin && (
-          <div className="detail-card">
-            <div className="detail-card-title">
-              <span>选中标点 · HPI 结构化转译</span>
-              <button
-                className="search-clear-btn"
-                onClick={() => onDeletePin(activePin.id)}
-                title="删除此标点"
-              >
-                <Trash2 size={13} />
-              </button>
-            </div>
-            <p className="detail-text" style={{ fontSize: 12.2 }}>
-              {translatePinToHpiLine(activePin)}
-            </p>
-            <div className="action-strip" style={{ marginTop: 8 }}>
-              <button
-                className="soft-btn"
-                onClick={() => onSelectStructure(activePin.meshName)}
-              >
-                查看该解剖结构详情
-              </button>
-            </div>
-            <textarea
-              className="note-textarea"
-              style={{ marginTop: 8, minHeight: 56 }}
-              placeholder="补充当时体感、持续时间或缓解方式…"
-              value={activePin.note}
-              onChange={(e) => onUpdatePinNote(activePin.id, e.target.value)}
-            />
-          </div>
         )}
-
-        {/* Saved Pins List */}
-        <div className="detail-card">
-          <div className="detail-card-title">
-            <span>已标记位置（{pins.length}）</span>
-          </div>
-          {pins.length === 0 ? (
-            <div style={{ fontSize: 12, color: 'var(--ab-ink-light)' }}>
-              点击上方「开启 3D 表面点击打点」，然后在 3D 人体模型任意位置单击即可锚定记录。
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-              {pins.map((p) => (
-                <button
-                  key={p.id}
-                  className={`coach-exercise-card ${activePin?.id === p.id ? 'selected' : ''}`}
-                  style={{ marginBottom: 0, padding: '7px 9px' }}
-                  onClick={() => onSelectPin(p)}
-                >
-                  <div className="coach-card-top">
-                    <span className="coach-card-title" style={{ fontSize: 12.4 }}>
-                      {p.feltLocation}
-                    </span>
-                    <span
-                      className="tag-pill"
-                      style={{
-                        borderColor: SYMPTOM_TYPE_META[p.symptomType].colorHex,
-                        color: SYMPTOM_TYPE_META[p.symptomType].colorHex,
-                      }}
-                    >
-                      {SYMPTOM_TYPE_META[p.symptomType].labelZh.split(' ')[0]} {p.intensity}/10
-                    </span>
-                  </div>
-                  <div className="coach-card-meta">
-                    <span>{p.triggerDirection}</span>
-                    <span>·</span>
-                    <span>{p.conceptId}</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* PGHD Export Actions */}
-        <div className="action-strip">
-          <button className="soft-btn active" onClick={handleCopyMd}>
-            <Copy size={13} />
-            {copied ? '已复制复诊摘要' : '复制 Markdown 摘要'}
-          </button>
-          <button className="soft-btn" onClick={handleDownloadMd}>
-            <Download size={13} />
-            导出 .md
-          </button>
-        </div>
-
-        <div
-          style={{
-            fontSize: 11,
-            color: 'var(--ab-ink-muted)',
-            lineHeight: 1.5,
-            padding: '4px 2px',
-          }}
-        >
-          {CLINICAL_DISCLAIMER}
-        </div>
       </div>
+
+      <div className="folio-actions-bar">
+        <button type="button" className="underline-action-btn active" onClick={handleCopyMd}>
+          <Copy size={13} />
+          {copied ? '已复制复诊摘要' : '复制 Markdown 摘要'}
+        </button>
+        <button type="button" className="underline-action-btn" onClick={handleDownloadMd}>
+          <Download size={13} />
+          导出 .md
+        </button>
+      </div>
+
+      <div className="folio-disclaimer">{CLINICAL_DISCLAIMER}</div>
     </aside>
   );
 };
