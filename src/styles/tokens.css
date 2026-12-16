@@ -1,0 +1,54 @@
+/* AnatoBase Local Design System Tokens
+ * Clean-room editorial studio theme inspired by AnatoBase's 3-layer color philosophy:
+ * Neutral Gray Base + Point Color (#bb5d5d) + Sub-Point Color (#5d7dbb)
+ */
+:root {
+  /* Core AnatoBase 3-Layer Semantic Palette */
+  --ab-primary: #bb5d5d;
+  --ab-primary-hover: #a04d4d;
+  --ab-primary-soft: rgba(187, 93, 93, 0.11);
+  --ab-primary-border: rgba(187, 93, 93, 0.32);
+
+  --ab-accent: #5d7dbb;
+  --ab-accent-hover: #4967a3;
+  --ab-accent-soft: rgba(93, 125, 187, 0.11);
+  --ab-accent-border: rgba(93, 125, 187, 0.32);
+
+  --ab-warning: #c9a55d;
+  --ab-warning-soft: rgba(201, 165, 93, 0.14);
+  --ab-success: #5d9b6d;
+  --ab-success-soft: rgba(93, 155, 109, 0.13);
+
+  /* Editorial Studio Neutral Scale */
+  --ab-ink: #2d2a29;
+  --ab-ink-light: #6b6562;
+  --ab-ink-muted: #98918d;
+
+  --ab-canvas: #f4f1ee;
+  --ab-bg: #ffffff;
+  --ab-bg-subtle: #faf8f6;
+  --ab-bg-hover: #f0eeed;
+  --ab-bg-active: #ebe6e3;
+
+  --ab-border: #e8e2df;
+  --ab-border-light: #f0ebe8;
+
+  /* Typography */
+  --ab-font-sans: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ab-font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
+
+  /* Geometry & Elevation */
+  --ab-radius-sm: 6px;
+  --ab-radius: 8px;
+  --ab-radius-lg: 12px;
+  --ab-radius-pill: 9999px;
+
+  --ab-shadow-sm: 0 2px 8px rgba(45, 42, 41, 0.06);
+  --ab-shadow-md: 0 6px 20px rgba(45, 42, 41, 0.08);
+  --ab-shadow-lg: 0 12px 32px rgba(45, 42, 41, 0.12);
+
+  /* Layout Dimensions */
+  --ab-header-h: 50px;
+  --ab-sidebar-w: 278px;
+  --ab-inspector-w: 344px;
+}
