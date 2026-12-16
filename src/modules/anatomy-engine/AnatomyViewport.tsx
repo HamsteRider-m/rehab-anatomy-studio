@@ -84,8 +84,8 @@ export interface AnatomyViewportProps {
 const CAMERA_PRESETS: Record<string, { labelZh: string; labelEn: string; spec: CameraTargetSpec }> = {
   front: { labelZh: '正面', labelEn: 'Front', spec: { position: [0, 0.94, 2.95], target: [0, 0.88, 0] } },
   back: { labelZh: '背面', labelEn: 'Back', spec: { position: [0, 0.94, -2.95], target: [0, 0.88, 0] } },
-  left: { labelZh: '左侧', labelEn: 'Left', spec: { position: [-2.95, 0.94, 0], target: [0, 0.88, 0] } },
-  right: { labelZh: '右侧', labelEn: 'Right', spec: { position: [2.95, 0.94, 0], target: [0, 0.88, 0] } },
+  left: { labelZh: '左侧', labelEn: 'Left', spec: { position: [2.95, 0.94, 0], target: [0, 0.88, 0] } },
+  right: { labelZh: '右侧', labelEn: 'Right', spec: { position: [-2.95, 0.94, 0], target: [0, 0.88, 0] } },
   top: { labelZh: '俯视', labelEn: 'Top', spec: { position: [0, 2.75, 0.55], target: [0, 0.92, 0] } },
 };
 
@@ -100,8 +100,8 @@ const COLOR_AINEZUMI = new THREE.Color('#6B849E');     // Sub / synergist muscle
 const COLOR_KARECHA = new THREE.Color('#B89362');      // Antagonist / warning muscle & bone
 
 const COLOR_BONE_BASE = new THREE.Color('#E3DDD1');    // Lit #E3DDD1, shade #D4CCC0
-const COLOR_BONE_PRIMARY = new THREE.Color('#C9BEAD'); // Subtle warm bone highlight
-const COLOR_BONE_SUB = new THREE.Color('#D6CBB8');     // Secondary bone highlight
+const COLOR_BONE_PRIMARY = new THREE.Color('#C26F61'); // Distinct terracotta highlight when bone is directly selected
+const COLOR_BONE_SUB = new THREE.Color('#C9BEAD');     // Subtle warm attachment bone highlight
 
 const COLOR_MUSCLE_REST = new THREE.Color('#D7CEC2');    // Resting monograph muscle
 const COLOR_MUSCLE_NATURAL = new THREE.Color('#C7978D'); // Natural mineral rose-clay
@@ -146,8 +146,15 @@ const CONTOUR_POST_FRAGMENT_SHADER = /* glsl */ `
     return (abs(a.r - b.r) + abs(a.g - b.g)) > 0.002;
   }
 
+  vec3 linearToSRGB(vec3 c) {
+    vec3 clamped = max(c, vec3(0.0));
+    vec3 lo = clamped * 12.92;
+    vec3 hi = 1.055 * pow(clamped, vec3(1.0 / 2.4)) - 0.055;
+    return clamp(mix(lo, hi, step(vec3(0.0031308), clamped)), 0.0, 1.0);
+  }
+
   void main() {
-    vec3 col = texture2D(tColor, vUv).rgb;
+    vec3 col = linearToSRGB(texture2D(tColor, vUv).rgb);
     vec4 c = texture2D(tIdNormal, vUv);
 
     // Inspect 1px neighborhood first to determine max emphasis flag on silhouettes
@@ -718,7 +725,7 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
       } else if (isPrimaryBone) {
         scratchColor.copy(COLOR_BONE_PRIMARY);
         targetOpacity = 1.0;
-        kindFlag = 0.25;
+        kindFlag = 0.85;
       } else if (isSubBone) {
         scratchColor.copy(COLOR_BONE_SUB);
         targetOpacity = Math.max(sOp, 0.96);
@@ -908,7 +915,7 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
       type: THREE.UnsignedByteType,
-      colorSpace: THREE.SRGBColorSpace,
+      colorSpace: THREE.NoColorSpace,
       samples: renderer.capabilities.isWebGL2 ? 4 : 0,
     });
 
@@ -955,11 +962,12 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
     };
     controls.addEventListener('start', cancelGlide);
 
-    // Soft shadowless monograph lighting ONLY (zero harsh fill/rim, zero plinth)
-    const hemi = new THREE.HemisphereLight(0xfffdf7, 0xe5ddd0, 0.92);
+    // Soft shadowless monograph lighting calibrated for Three.js r155+ PI diffuse normalization
+    // Total irradiance ~PI so lit faces match Plan A hex albedos 1:1 with gentle 13% toon shade
+    const hemi = new THREE.HemisphereLight(0xfffdf7, 0xe5ddd0, 2.38);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfffbf2, 0.42);
+    const key = new THREE.DirectionalLight(0xfffbf2, 1.05);
     key.position.set(2.2, 3.0, 4.0);
     key.castShadow = false;
     scene.add(key);
@@ -1617,116 +1625,136 @@ export const AnatomyViewport: React.FC<AnatomyViewportProps> = ({
         </div>
       )}
 
-      {/* Bottom-left hairline monograph stage controls */}
+      {/* Responsive non-overlapping bottom monograph controls & camera presets */}
       <div
-        role="group"
-        aria-label="Stage Controls"
         style={{
-          ...MONO_PANEL_STYLE,
           position: 'absolute',
-          left: 16,
-          bottom: 14,
-          display: 'inline-flex',
-          alignItems: 'stretch',
+          left: 12,
+          right: 12,
+          bottom: 12,
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+          alignItems: 'flex-end',
+          gap: 6,
+          pointerEvents: 'none',
           zIndex: 16,
         }}
       >
-        <button
-          style={monoButtonStyle(layerFilter === 'deep')}
-          onClick={() => onLayerFilterChange(layerFilter === 'deep' ? 'all' : 'deep')}
-          title="切换剥离浅层肌肉"
+        <div
+          role="group"
+          aria-label="Stage Controls"
+          style={{
+            ...MONO_PANEL_STYLE,
+            display: 'inline-flex',
+            alignItems: 'stretch',
+            maxWidth: '100%',
+            overflowX: 'auto',
+            pointerEvents: 'auto',
+          }}
         >
-          {lang === 'en' ? 'Deep' : '剥离浅层'}
-        </button>
-        <button
-          style={monoButtonStyle(layerFilter === 'bones_only')}
-          onClick={() => onLayerFilterChange(layerFilter === 'bones_only' ? 'all' : 'bones_only')}
-          title="切换仅骨骼视图"
-        >
-          {lang === 'en' ? 'Bones' : '仅骨骼'}
-        </button>
-        <button
-          style={monoButtonStyle(isolateSelected, 'bengara')}
-          onClick={onToggleIsolate}
-          title="隔离当前选中结构"
-        >
-          <Focus size={12} />
-          {lang === 'en' ? 'Isolate' : '隔离'}
-        </button>
-        <button
-          style={monoButtonStyle(effectiveShowFibers)}
-          onClick={() => setLocalShowFibers((v) => !v)}
-          title="显示/隐藏程序化肌纤维走向线"
-        >
-          {lang === 'en' ? 'Fibers' : '纤维线'}
-        </button>
-        <button
-          style={monoButtonStyle(showVectorArrows)}
-          onClick={onToggleVectorArrows}
-          title="开关 3D 关节力矩与旋转矢量箭头"
-        >
-          <Compass size={12} />
-          {lang === 'en' ? 'Vectors' : '3D 箭头'}
-        </button>
-        <button
-          style={monoButtonStyle(pinDropMode, 'bengara')}
-          onClick={onTogglePinDropMode}
-          title="开启后点击 3D 人体表面即可标记弹响/紧绷/发麻/痛点"
-        >
-          <MapPin size={12} />
-          {pinDropMode ? (lang === 'en' ? 'Pinning…' : '标点中…') : (lang === 'en' ? 'Pin' : '表面标点')}
-        </button>
-        {selectedMeshName && (
-          <button style={monoButtonStyle(false)} onClick={focusSelectedMesh} title="聚焦选中结构">
-            {lang === 'en' ? 'Focus' : '聚焦'}
-          </button>
-        )}
-        {hiddenMeshes.size > 0 && (
-          <button style={monoButtonStyle(true, 'bengara')} onClick={onUnhideAll}>
-            <Eye size={12} />
-            {lang === 'en' ? `Show (${hiddenMeshes.size})` : `恢复 (${hiddenMeshes.size})`}
-          </button>
-        )}
-        <button
-          style={{ ...monoButtonStyle(showSliders), borderRight: 'none' }}
-          onClick={() => setShowSliders((s) => !s)}
-          title="色系与透明度调节"
-        >
-          <SlidersHorizontal size={12} />
-        </button>
-      </div>
-
-      {/* Bottom-right hairline camera presets */}
-      <div
-        role="group"
-        aria-label="Camera Presets"
-        style={{
-          ...MONO_PANEL_STYLE,
-          position: 'absolute',
-          right: 16,
-          bottom: 14,
-          display: 'inline-flex',
-          alignItems: 'stretch',
-          zIndex: 16,
-        }}
-      >
-        {Object.entries(CAMERA_PRESETS).map(([key, item]) => (
           <button
-            key={key}
-            style={monoButtonStyle(false)}
-            onClick={() => focusCamera(item.spec)}
+            style={{ ...monoButtonStyle(layerFilter === 'deep'), whiteSpace: 'nowrap', fontSize: 12.5 }}
+            onClick={() => onLayerFilterChange(layerFilter === 'deep' ? 'all' : 'deep')}
+            title="切换剥离浅层肌肉"
           >
-            {lang === 'en' ? item.labelEn : item.labelZh}
+            {lang === 'en' ? 'Deep' : '剥离浅层'}
           </button>
-        ))}
-        <button
-          style={{ ...monoButtonStyle(false), borderRight: 'none' }}
-          onClick={() => focusCamera(CAMERA_PRESETS.front.spec)}
-          title="复位视角"
+          <button
+            style={{ ...monoButtonStyle(layerFilter === 'bones_only'), whiteSpace: 'nowrap', fontSize: 12.5 }}
+            onClick={() => onLayerFilterChange(layerFilter === 'bones_only' ? 'all' : 'bones_only')}
+            title="切换仅骨骼视图"
+          >
+            {lang === 'en' ? 'Bones' : '仅骨骼'}
+          </button>
+          <button
+            style={{ ...monoButtonStyle(isolateSelected, 'bengara'), whiteSpace: 'nowrap', fontSize: 12.5 }}
+            onClick={onToggleIsolate}
+            title="隔离当前选中结构"
+          >
+            <Focus size={12} />
+            {lang === 'en' ? 'Isolate' : '隔离'}
+          </button>
+          <button
+            style={{ ...monoButtonStyle(effectiveShowFibers), whiteSpace: 'nowrap', fontSize: 12.5 }}
+            onClick={() => setLocalShowFibers((v) => !v)}
+            title="显示/隐藏程序化肌纤维走向线"
+          >
+            {lang === 'en' ? 'Fibers' : '纤维线'}
+          </button>
+          <button
+            style={{ ...monoButtonStyle(showVectorArrows), whiteSpace: 'nowrap', fontSize: 12.5 }}
+            onClick={onToggleVectorArrows}
+            title="开关 3D 关节力矩与旋转矢量箭头"
+          >
+            <Compass size={12} />
+            {lang === 'en' ? 'Vectors' : '3D 箭头'}
+          </button>
+          <button
+            style={{ ...monoButtonStyle(pinDropMode, 'bengara'), whiteSpace: 'nowrap', fontSize: 12.5 }}
+            onClick={onTogglePinDropMode}
+            title="开启后点击 3D 人体表面即可标记弹响/紧绷/发麻/痛点"
+          >
+            <MapPin size={12} />
+            {pinDropMode ? (lang === 'en' ? 'Pinning…' : '标点中…') : (lang === 'en' ? 'Pin' : '表面标点')}
+          </button>
+          {selectedMeshName && (
+            <button
+              style={{ ...monoButtonStyle(false), whiteSpace: 'nowrap', fontSize: 12.5 }}
+              onClick={focusSelectedMesh}
+              title="聚焦选中结构"
+            >
+              {lang === 'en' ? 'Focus' : '聚焦'}
+            </button>
+          )}
+          {hiddenMeshes.size > 0 && (
+            <button
+              style={{ ...monoButtonStyle(true, 'bengara'), whiteSpace: 'nowrap', fontSize: 12.5 }}
+              onClick={onUnhideAll}
+            >
+              <Eye size={12} />
+              {lang === 'en' ? `Show (${hiddenMeshes.size})` : `恢复 (${hiddenMeshes.size})`}
+            </button>
+          )}
+          <button
+            style={{ ...monoButtonStyle(showSliders), borderRight: 'none', whiteSpace: 'nowrap', fontSize: 12.5 }}
+            onClick={() => setShowSliders((s) => !s)}
+            title="色系与透明度调节"
+          >
+            <SlidersHorizontal size={12} />
+          </button>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Camera Presets"
+          style={{
+            ...MONO_PANEL_STYLE,
+            display: 'inline-flex',
+            alignItems: 'stretch',
+            maxWidth: '100%',
+            overflowX: 'auto',
+            pointerEvents: 'auto',
+          }}
         >
-          <RotateCcw size={12} />
-          {lang === 'en' ? 'Reset' : '复位'}
-        </button>
+          {Object.entries(CAMERA_PRESETS).map(([key, item]) => (
+            <button
+              key={key}
+              style={{ ...monoButtonStyle(false), whiteSpace: 'nowrap', fontSize: 12.5 }}
+              onClick={() => focusCamera(item.spec)}
+            >
+              {lang === 'en' ? item.labelEn : item.labelZh}
+            </button>
+          ))}
+          <button
+            style={{ ...monoButtonStyle(false), borderRight: 'none', whiteSpace: 'nowrap', fontSize: 12.5 }}
+            onClick={() => focusCamera(CAMERA_PRESETS.front.spec)}
+            title="复位视角"
+          >
+            <RotateCcw size={12} />
+            {lang === 'en' ? 'Reset' : '复位'}
+          </button>
+        </div>
       </div>
 
       {!loaded && (

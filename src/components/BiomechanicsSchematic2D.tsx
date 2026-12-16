@@ -173,7 +173,7 @@ export const BiomechanicsSchematic2D: React.FC<BiomechanicsSchematic2DProps> = (
           {!compact && (
             <div
               style={{
-                fontSize: 11.5,
+                fontSize: 12.5,
                 color: 'var(--ras-ink-muted, #766d62)',
                 marginTop: 2,
                 lineHeight: 1.4,
@@ -210,7 +210,7 @@ export const BiomechanicsSchematic2D: React.FC<BiomechanicsSchematic2DProps> = (
               borderRadius: 0,
               padding: '2px 0 3px',
               cursor: 'pointer',
-              fontSize: 11.5,
+              fontSize: 12.5,
               fontWeight: !isElevated ? 600 : 400,
               color: !isElevated
                 ? 'var(--ras-ink-primary, #1f1c19)'
@@ -235,7 +235,7 @@ export const BiomechanicsSchematic2D: React.FC<BiomechanicsSchematic2DProps> = (
               borderRadius: 0,
               padding: '2px 0 3px',
               cursor: 'pointer',
-              fontSize: 11.5,
+              fontSize: 12.5,
               fontWeight: isElevated ? 600 : 400,
               color: isElevated
                 ? 'var(--ras-ink-primary, #1f1c19)'
@@ -574,7 +574,7 @@ export const BiomechanicsSchematic2D: React.FC<BiomechanicsSchematic2DProps> = (
             padding: '5px 8px',
             borderLeft: `2.5px solid ${activeBundleEntry.bundle.fillHex}`,
             background: 'var(--ras-surface-tendon, #f2ece0)',
-            fontSize: 11.5,
+            fontSize: 12.5,
             lineHeight: 1.45,
             color: 'var(--ras-ink-body, #231f1b)',
           }}
@@ -593,7 +593,7 @@ export const BiomechanicsSchematic2D: React.FC<BiomechanicsSchematic2DProps> = (
           marginTop: 6,
           paddingTop: 5,
           borderTop: '1px solid var(--ras-rule-subtle, #e2dacb)',
-          fontSize: 11,
+          fontSize: 12.5,
           lineHeight: 1.45,
           color: 'var(--ras-ink-muted, #766d62)',
         }}

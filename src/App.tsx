@@ -342,7 +342,21 @@ export default function App() {
       if (nextRec.kind === 'muscle' && layerFilter === 'bones_only') {
         setLayerFilter('all');
       }
-      requestCamera(nextRec.camera ?? REGION_META[nextRec.region].camera);
+      if (nextRec.meshName === 'sacrum' || nextRec.meshName === 'coccyx') {
+        requestCamera({ position: [0.0, 0.9, -0.78], target: [0, 0.85, -0.02] });
+      } else if (nextRec.groupKey === 'gluteus_medius' || nextRec.groupKey === 'gluteus_maximus') {
+        const xSign = nextRec.side === 'right' ? -1 : 1;
+        requestCamera({ position: [xSign * 0.68, 0.96, -0.56], target: [xSign * 0.06, 0.88, -0.02] });
+      } else {
+        const baseCam = nextRec.camera ?? REGION_META[nextRec.region].camera;
+        const mirroredPos: [number, number, number] =
+          nextRec.side === 'right' && baseCam.position[0] > 0.15
+            ? [-baseCam.position[0], baseCam.position[1], baseCam.position[2]]
+            : nextRec.side === 'left' && baseCam.position[0] < -0.15
+              ? [-baseCam.position[0], baseCam.position[1], baseCam.position[2]]
+              : baseCam.position;
+        requestCamera({ position: mirroredPos, target: baseCam.target });
+      }
     }
   };
 

@@ -105,27 +105,15 @@ function buildArcArrow(spec: VectorArrowSpec): THREE.Group {
   const tube = new THREE.Mesh(tubeGeo, mat);
   group.add(tube);
 
-  // Tangent arrowhead at arc end
+  // Tangent arrowhead at arc end (no protruding lateral axis rod)
   const lastPt = points[points.length - 1];
   const prevPt = points[points.length - 2];
   const tangent = new THREE.Vector3().subVectors(lastPt, prevPt).normalize();
-  const coneGeo = new THREE.ConeGeometry(0.0165, 0.044, 18);
+  const coneGeo = new THREE.ConeGeometry(0.0175, 0.046, 18);
   const cone = new THREE.Mesh(coneGeo, mat);
   cone.position.copy(lastPt).addScaledVector(tangent, 0.014);
   cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
   group.add(cone);
-
-  // Subtle matte joint axis reference pin
-  const axisMat = new THREE.MeshBasicMaterial({
-    color: TONE_HEX[spec.tone],
-    transparent: true,
-    opacity: 0.36,
-  });
-  const pinLen = Math.min(0.14, radius * 1.1);
-  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0024, 0.0024, pinLen, 10), axisMat);
-  pin.position.copy(center);
-  pin.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
-  group.add(pin);
 
   return group;
 }

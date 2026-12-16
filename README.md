@@ -8,9 +8,9 @@
 
 ## 界面预览
 
-| 3D 解剖图谱与三色高亮 | 体态失衡对照与 3D 关节矢量箭头 |
-| :---: | :---: |
-| ![3D 解剖图谱总览](docs/images/atlas-overview.png) | ![体态失衡与 3D 力矩矢量](docs/images/posture-3d-arrows.png) |
+| 3D 和纸图鉴与胸大肌三束联动力学图 | 臀中肌物理分束与 3D/2D 联动 | 纠偏后动作矢量与 2D 同步 |
+| :---: | :---: | :---: |
+| ![和纸解剖图鉴总览](docs/images/atlas-overview.png) | ![臀中肌物理三束分色](docs/images/gluteus-medius-2d.png) | ![动作力学矢量与 2D 联动](docs/images/posture-3d-arrows.png) |
 
 ---
 
@@ -67,19 +67,23 @@ rehab-anatomy-studio/
 │   ├── integration-guide.md    # 多原型整合说明与并入「运动康复学习站」接入指南
 │   └── adr/                    # 架构决策记录 (ADR-001 ~ ADR-003)
 ├── public/models/
-│   ├── anatomy.glb             # BodyExplorer 开源 467 块肌肉/肌腱网格 (CC BY-SA)
-│   └── skeleton.glb            # BodyExplorer 开源 201 块骨骼网格 (CC BY-SA)
+│   ├── anatomy.glb             # BodyExplorer 开源肌肉/肌腱网格 (CC BY-SA，运行时过滤重复块并精拆 4 大核心肌群)
+│   ├── skeleton.glb            # BodyExplorer 开源骨骼网格 (CC BY-SA)
+│   └── sacrum_coccyx.glb       # BodyParts3D FJ6484 开源骶骨 (FMA16202) 与尾骨 (FMA20225) 补齐层 (CC BY-SA 2.1)
+├── scripts/
+│   └── build-sacrum-coccyx-glb.py # 可复现的开源骶尾骨 GLB 生成脚本
 ├── src/
 │   ├── modules/anatomy-engine/ # 【核心可嵌入引擎】零外部应用耦合，直接导出供康复学习站复用
 │   │   ├── index.ts            # 统一 Barrel 导出
-│   │   ├── types.ts            # FMA conceptId / 动作 / 体态 / 代偿 / 矢量箭类型契约
-│   │   ├── catalog.ts          # 668 结构词典、Three.js 节点标准化映射、双侧镜像与起止骨联动
-│   │   ├── vectorArrows.ts     # Three.js 程序化 3D 旋转弧箭与线性力矩矢量生成器
-│   │   ├── reverseLookup.ts    # 肌肉/骨骼/症状关键词双向反查引擎
+│   │   ├── types.ts            # FMA conceptId / 动作 / 体态 / 代偿 / 矢量箭 / 分束类型契约
+│   │   ├── catalog.ts          # 洁净解剖词典（0 重复块、按功能分束独立建档、含骶尾骨与同侧附着骨过滤）
+│   │   ├── musclePartitioning.ts # 4 大核心肌群物理几何拆束 + 6 大整块肌群程序分区着色 + 8 色矿物色板
+│   │   ├── vectorArrows.ts     # Three.js 哑光矿彩 3D 旋转弧箭与线性力矩矢量生成器
+│   │   ├── reverseLookup.ts    # 左右侧保真的肌肉/骨骼/症状双向反查引擎
 │   │   ├── symptomLocator.ts   # 3D 表面标点、HPI 转译与 PGHD Markdown 导出
-│   │   ├── AnatomyViewport.tsx # 解耦的 Three.js 3D 渲染与交互视口组件
-│   │   └── data/               # motions.ts (47) / posturePatterns.ts (10) / compensationCases.ts (8)
-│   ├── components/             # 工作台外壳 UI（Sidebar / InspectorPanel / KinesiologyPanels / DictionaryAndQuiz）
+│   │   ├── AnatomyViewport.tsx # 和纸 NPR 3D 视口（NoToneMapping、双阶哑光、三层暖墨描边、无 UV 纤维线）
+│   │   └── data/               # motions.ts (47) / posturePatterns.ts (10) / compensationCases.ts (8) / schematics2d.ts (15)
+│   ├── components/             # 精装书双栏外壳 UI（BiomechanicsSchematic2D / InspectorPanel / Sidebar / KinesiologyPanels）
 │   ├── data/raw/               # BodyExplorer mesh_mapping.json & bone_mapping.json
 │   └── styles/                 # AnatoBase 风格设计令牌 (tokens.css) 与布局样式 (app.css)
 └── tests/                      # Vitest 单元测试
