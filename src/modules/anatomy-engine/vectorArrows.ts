@@ -1,22 +1,37 @@
 import * as THREE from 'three';
 import type { VectorArrowSpec } from './types';
 
+/** Plan A mineral pigment tones (zero specular glare). */
 const TONE_HEX: Record<VectorArrowSpec['tone'], number> = {
-  primary: 0xbb5d5d,
-  accent: 0x5d7dbb,
-  warning: 0xc9a55d,
+  primary: 0xc26f61, // Bengara terracotta
+  accent: 0x6b849e,  // Ainezumi slate blue
+  warning: 0xb89362, // Karecha ochre
 };
 
-function makeArrowMaterial(tone: VectorArrowSpec['tone']): THREE.MeshStandardMaterial {
-  const hex = TONE_HEX[tone];
-  return new THREE.MeshStandardMaterial({
-    color: hex,
-    emissive: hex,
-    emissiveIntensity: 0.28,
-    roughness: 0.35,
-    metalness: 0.1,
-    transparent: true,
-    opacity: 0.94,
+let sharedArrowGradientMap: THREE.DataTexture | null = null;
+
+function getArrowGradientMap(): THREE.DataTexture {
+  if (!sharedArrowGradientMap) {
+    const data = new Uint8Array([
+      226, 226, 226, 255,
+      255, 255, 255, 255,
+    ]);
+    const tex = new THREE.DataTexture(data, 2, 1, THREE.RGBAFormat);
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    sharedArrowGradientMap = tex;
+  }
+  return sharedArrowGradientMap;
+}
+
+function makeArrowMaterial(tone: VectorArrowSpec['tone']): THREE.MeshToonMaterial {
+  return new THREE.MeshToonMaterial({
+    color: TONE_HEX[tone],
+    gradientMap: getArrowGradientMap(),
+    transparent: false,
+    opacity: 1,
     depthTest: true,
   });
 }
@@ -100,12 +115,11 @@ function buildArcArrow(spec: VectorArrowSpec): THREE.Group {
   cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent);
   group.add(cone);
 
-  // Subtle joint axis reference pin
-  const axisMat = new THREE.MeshStandardMaterial({
+  // Subtle matte joint axis reference pin
+  const axisMat = new THREE.MeshBasicMaterial({
     color: TONE_HEX[spec.tone],
-    roughness: 0.5,
     transparent: true,
-    opacity: 0.35,
+    opacity: 0.36,
   });
   const pinLen = Math.min(0.14, radius * 1.1);
   const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.0024, 0.0024, pinLen, 10), axisMat);
@@ -118,7 +132,7 @@ function buildArcArrow(spec: VectorArrowSpec): THREE.Group {
 
 /**
  * Build a Three.js Group containing all 3D biomechanics vector arrows
- * (inspired by Pocket Coach's jiantou / huixuanjiantou procedural joint cues).
+ * (linear force vectors and rotational arc cues).
  */
 export function buildVectorArrowsGroup(specs: VectorArrowSpec[]): THREE.Group {
   const root = new THREE.Group();
