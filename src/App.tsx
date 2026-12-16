@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Search, X } from 'lucide-react';
+import { BookOpen, Search, X } from 'lucide-react';
 import {
   ANATOMY_CATALOG,
   AnatomyViewport,
   COMPENSATION_CASES,
+  MOTION_LIBRARY,
   POSTURE_PATTERNS,
   REGION_META,
   createSymptomPin,
@@ -12,10 +13,12 @@ import {
   getDisplayTitle,
   getMirrorMeshName,
   getMotionById,
+  getMultiBundleHighlightMap,
   getPostureById,
   getStructure,
   matchMeshesByPatterns,
   searchAllAnatomy,
+  type AnatomyViewportProps,
   type CameraTargetSpec,
   type ColorMode,
   type CompensationCase,
@@ -25,6 +28,7 @@ import {
   type LayerFilter,
   type LegendSpec,
   type MotionEntry,
+  type PoseMode,
   type PosturePattern,
   type SavedState,
   type SidebarTab,
@@ -33,6 +37,10 @@ import {
   type SymptomType,
   type VectorArrowSpec,
 } from './modules/anatomy-engine';
+import {
+  resolveBundleMeshName,
+  resolveSchematicForStructure,
+} from './modules/anatomy-engine/data/schematics2d';
 import { Sidebar } from './components/Sidebar';
 import { InspectorPanel } from './components/InspectorPanel';
 import {
@@ -42,8 +50,32 @@ import {
 } from './components/KinesiologyPanels';
 import { DictionaryOverlay, QuizFloatingCard } from './components/DictionaryAndQuiz';
 
+type ExtendedAnatomyViewportProps = AnatomyViewportProps & {
+  hoveredMeshName?: string | null;
+  onHoverMesh?: (meshName: string | null) => void;
+  poseMode?: PoseMode;
+  showFibers?: boolean;
+  multiBundleMode?: boolean;
+};
+
+const ExtendedViewport = AnatomyViewport as React.FC<ExtendedAnatomyViewportProps>;
+
 const STORAGE_KEY = 'rehab_anatomy_studio_v2';
 const PINS_STORAGE_KEY = 'rehab_anatomy_symptom_pins_v1';
+
+const GROUP_HEADING_META: Record<string, { zh: string; latin: string }> = {
+  pectoralis_major: { zh: '胸大肌', latin: 'Musculus pectoralis major' },
+  trapezius: { zh: '斜方肌', latin: 'Musculus trapezius' },
+  deltoid: { zh: '三角肌', latin: 'Musculus deltoideus' },
+  latissimus_dorsi: { zh: '背阔肌', latin: 'Musculus latissimus dorsi' },
+  serratus_anterior: { zh: '前锯肌', latin: 'Musculus serratus anterior' },
+  triceps_brachii: { zh: '肱三头肌', latin: 'Musculus triceps brachii' },
+  biceps_brachii: { zh: '肱二头肌', latin: 'Musculus biceps brachii' },
+  gluteus_medius: { zh: '臀中肌', latin: 'Musculus gluteus medius' },
+  gluteus_maximus: { zh: '臀大肌', latin: 'Musculus gluteus maximus' },
+  quadriceps: { zh: '股四头肌', latin: 'Musculus quadriceps femoris' },
+  hamstrings: { zh: '腘绳肌', latin: 'Musculi ischiocrurales' },
+};
 
 function loadSavedState(): SavedState {
   try {
@@ -103,9 +135,15 @@ function makeQuizQuestion(excludeMesh?: string): {
   return { target, options };
 }
 
+interface StageBundleTab {
+  meshName: string;
+  labelZh: string;
+  colorHex: string;
+}
+
 export default function App() {
   const [lang, setLang] = useState<LangCode>('zh');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<SidebarTab>('anatomy');
 
   // 3D Viewport controls
@@ -118,10 +156,15 @@ export default function App() {
   const [showVectorArrows, setShowVectorArrows] = useState<boolean>(true);
   const [hiddenMeshes, setHiddenMeshes] = useState<Set<string>>(() => new Set());
 
-  // Active Mode Entities
+  // Monograph bidirectional 3D <-> 2D <-> Tabs sync state
   const [selectedMeshName, setSelectedMeshName] = useState<string | null>(
     'clavicular part of right pectoralis major',
   );
+  const [bundleFocusMode, setBundleFocusMode] = useState<'all' | 'single'>('all');
+  const [hoveredMeshName, setHoveredMeshName] = useState<string | null>(null);
+  const [poseMode, setPoseMode] = useState<PoseMode>('rest');
+  const [showFibers] = useState<boolean>(true);
+
   const [activeMotionId, setActiveMotionId] = useState<string | null>(null);
   const [motionPhase, setMotionPhase] = useState<number>(65);
   const [motionPlaying, setMotionPlaying] = useState<boolean>(false);
@@ -205,6 +248,43 @@ export default function App() {
   const activeComp = useMemo(() => getCompensationById(activeCompId), [activeCompId]);
   const selectedStructure = useMemo(() => getStructure(selectedMeshName), [selectedMeshName]);
 
+  const activeSchematic = useMemo(
+    () => (selectedStructure ? resolveSchematicForStructure(selectedStructure) : null),
+    [selectedStructure],
+  );
+
+  // Build underline bookmark tabs for multi-bundle muscles or Tier-1 schematic groups
+  const stageBundleTabs = useMemo<StageBundleTab[]>(() => {
+    if (!selectedStructure || selectedStructure.kind !== 'muscle') return [];
+    const targetSide = selectedStructure.side === 'left' ? 'left' : 'right';
+
+    const sameGroupBundles = ANATOMY_CATALOG.filter(
+      (item) =>
+        item.kind === 'muscle' &&
+        item.groupKey === selectedStructure.groupKey &&
+        item.bundleColorHex &&
+        (item.side === targetSide || item.side === 'midline'),
+    ).sort((a, b) => (a.bundleOrder ?? 0) - (b.bundleOrder ?? 0));
+
+    if (sameGroupBundles.length > 1) {
+      return sameGroupBundles.map((item) => ({
+        meshName: item.meshName,
+        labelZh: item.bundleLabelZh ?? item.nameZh,
+        colorHex: item.bundleColorHex ?? '#C26F61',
+      }));
+    }
+
+    if (activeSchematic && activeSchematic.bundles.length > 1) {
+      return activeSchematic.bundles.map((bundle) => ({
+        meshName: resolveBundleMeshName(bundle.meshTemplate, targetSide),
+        labelZh: bundle.labelZh,
+        colorHex: bundle.fillHex,
+      }));
+    }
+
+    return [];
+  }, [selectedStructure, activeSchematic]);
+
   const requestCamera = (spec: CameraTargetSpec) => {
     setCameraRequest((prev) => ({ spec, seq: (prev?.seq ?? 0) + 1 }));
   };
@@ -218,21 +298,78 @@ export default function App() {
     setPinDropMode(false);
   };
 
-  const handleSelectStructure = (meshName: string | null) => {
+  const handleSelectStructure = (
+    meshName: string | null,
+    options?: { focusMode?: 'all' | 'single'; toggleSame?: boolean },
+  ) => {
     clearSpecialModes();
+    if (!meshName) {
+      setSelectedMeshName(null);
+      setBundleFocusMode('all');
+      return;
+    }
+
+    const prevGroup = selectedStructure?.groupKey;
+    const nextRec = getStructure(meshName);
+
+    if (
+      options?.toggleSame &&
+      selectedMeshName === meshName &&
+      bundleFocusMode === 'single'
+    ) {
+      setBundleFocusMode('all');
+      return;
+    }
+
     setSelectedMeshName(meshName);
+
+    if (options?.focusMode) {
+      setBundleFocusMode(options.focusMode);
+    } else if (nextRec && prevGroup === nextRec.groupKey) {
+      setBundleFocusMode('single');
+    } else {
+      const hasMulti =
+        nextRec &&
+        getMultiBundleHighlightMap(ANATOMY_CATALOG, nextRec, bilateralSync).size > 1;
+      setBundleFocusMode(hasMulti ? 'all' : 'single');
+    }
+
     if (activeTab !== 'anatomy' && activeTab !== 'saved') {
       setActiveTab('anatomy');
     }
-    if (meshName) {
-      const rec = getStructure(meshName);
-      if (rec) {
-        if (rec.kind === 'muscle' && layerFilter === 'bones_only') {
-          setLayerFilter('all');
-        }
-        requestCamera(rec.camera ?? REGION_META[rec.region].camera);
+
+    if (nextRec) {
+      if (nextRec.kind === 'muscle' && layerFilter === 'bones_only') {
+        setLayerFilter('all');
+      }
+      if (nextRec.meshName === 'sacrum' || nextRec.meshName === 'coccyx') {
+        requestCamera({ position: [0.0, 0.9, -0.78], target: [0, 0.85, -0.02] });
+      } else if (nextRec.groupKey === 'gluteus_medius' || nextRec.groupKey === 'gluteus_maximus') {
+        const xSign = nextRec.side === 'right' ? -1 : 1;
+        requestCamera({ position: [xSign * 0.68, 0.96, -0.56], target: [xSign * 0.06, 0.88, -0.02] });
+      } else {
+        const baseCam = nextRec.camera ?? REGION_META[nextRec.region].camera;
+        const mirroredPos: [number, number, number] =
+          nextRec.side === 'right' && baseCam.position[0] > 0.15
+            ? [-baseCam.position[0], baseCam.position[1], baseCam.position[2]]
+            : nextRec.side === 'left' && baseCam.position[0] < -0.15
+              ? [-baseCam.position[0], baseCam.position[1], baseCam.position[2]]
+              : baseCam.position;
+        requestCamera({ position: mirroredPos, target: baseCam.target });
       }
     }
+  };
+
+  const handleSelectBundleTab = (meshName: string | null) => {
+    if (!meshName) {
+      setBundleFocusMode('all');
+      return;
+    }
+    if (selectedMeshName === meshName && bundleFocusMode === 'single') {
+      setBundleFocusMode('all');
+      return;
+    }
+    handleSelectStructure(meshName, { focusMode: 'single' });
   };
 
   const handleSelectMotion = (motion: MotionEntry) => {
@@ -270,6 +407,7 @@ export default function App() {
     setSymptomLocatorOpen(true);
     setPinDropMode(true);
     setSelectedMeshName(null);
+    setSidebarOpen(false);
   };
 
   const handleDropSymptomPin = (meshName: string, worldPos: [number, number, number]) => {
@@ -298,16 +436,49 @@ export default function App() {
 
   const handleTabChange = (tab: SidebarTab) => {
     setActiveTab(tab);
-    if (tab === 'posture' && !activePostureId) {
-      handleSelectPosture(POSTURE_PATTERNS[0]);
+    if (tab === 'anatomy') {
+      setSymptomLocatorOpen(false);
+      setPinDropMode(false);
+      setSidebarOpen(false);
+      if (!selectedMeshName) {
+        setSelectedMeshName('clavicular part of right pectoralis major');
+        setBundleFocusMode('all');
+      }
       return;
     }
-    if (tab === 'compensation' && !activeCompId) {
-      handleSelectComp(COMPENSATION_CASES[0]);
+    if (tab === 'motions') {
+      setSidebarOpen(true);
+      if (!activeMotionId) {
+        handleSelectMotion(MOTION_LIBRARY[0]);
+      }
+      return;
+    }
+    if (tab === 'posture') {
+      setSidebarOpen(true);
+      if (!activePostureId) {
+        handleSelectPosture(POSTURE_PATTERNS[0]);
+      }
+      return;
+    }
+    if (tab === 'compensation') {
+      setSidebarOpen(true);
+      if (!activeCompId) {
+        handleSelectComp(COMPENSATION_CASES[0]);
+      }
+      return;
+    }
+    if (tab === 'saved') {
+      setSidebarOpen(true);
+      return;
+    }
+    if (tab === 'dictionary') {
+      clearSpecialModes();
+      setSidebarOpen(false);
       return;
     }
     if (tab === 'quiz') {
       clearSpecialModes();
+      setSidebarOpen(false);
       const q = makeQuizQuestion();
       setQuizQuestion(q);
       setQuizPicked(null);
@@ -374,10 +545,12 @@ export default function App() {
     const primaryBones = new Set<string>();
     const subBones = new Set<string>();
     const warningBones = new Set<string>();
+    let bundleColors: Map<string, string> | undefined;
+    let selectedBundleMesh: string | null | undefined;
 
     let arrows: VectorArrowSpec[] = [];
     let leg: LegendSpec = {
-      primaryLabel: '当前结构 · 重点色',
+      primaryLabel: '当前结构 · 矿物色',
       subLabel: '起止骨骼 · 关联色',
     };
     let showWarn = showAntagonists;
@@ -401,8 +574,8 @@ export default function App() {
       }
       arrows = activePosture.arrows;
       leg = {
-        primaryLabel: '过紧缩短肌（需降张）',
-        subLabel: '拉长薄弱肌（需强化）',
+        primaryLabel: '过紧缩短肌',
+        subLabel: '拉长薄弱肌',
         warningLabel: '受压偏移骨骼',
       };
     } else if (activeComp) {
@@ -419,7 +592,6 @@ export default function App() {
           subLabel: '协同稳定肌',
         };
       } else {
-        // Compensation现场：抢工代偿肌亮琥珀 + 受压骨亮琥珀，原主导肌略显蓝灰对比
         for (const n of matchMeshesByPatterns(activeComp.hijackerPatterns, 'muscle')) {
           antagonistMuscles.add(n);
         }
@@ -433,8 +605,8 @@ export default function App() {
         arrows = activeComp.compensationArrows;
         leg = {
           primaryLabel: '—',
-          subLabel: '掉线/薄弱原主导肌',
-          warningLabel: '抢工代偿肌 & 受压骨',
+          subLabel: '掉线原主导肌',
+          warningLabel: '抢工代偿肌与受压骨',
         };
       }
     } else if (activeMotion) {
@@ -452,8 +624,8 @@ export default function App() {
       }
       arrows = activeMotion.arrows ?? [];
       leg = {
-        primaryLabel: '主动肌 · 重点色',
-        subLabel: '协同肌 / 骨骼 · 关联色',
+        primaryLabel: '主动肌',
+        subLabel: '协同肌与骨骼',
         warningLabel: showAntagonists ? '拮抗肌' : undefined,
       };
     } else if (symptomLocatorOpen && activePinId) {
@@ -466,10 +638,23 @@ export default function App() {
       leg = { primaryLabel: '标点邻近结构', subLabel: '参考骨骼', warningLabel: '3D 表面症状标点' };
     } else if (selectedStructure) {
       if (selectedStructure.kind === 'muscle') {
-        primaryMuscles.add(selectedStructure.meshName);
-        if (bilateralSync) {
-          const mirror = getMirrorMeshName(selectedStructure.meshName);
-          if (mirror) primaryMuscles.add(mirror);
+        const multiMap = getMultiBundleHighlightMap(
+          ANATOMY_CATALOG,
+          selectedStructure,
+          bilateralSync,
+        );
+        if (multiMap.size > 0) {
+          bundleColors = multiMap;
+          selectedBundleMesh = bundleFocusMode === 'single' ? selectedStructure.meshName : null;
+          for (const meshName of multiMap.keys()) {
+            primaryMuscles.add(meshName);
+          }
+        } else {
+          primaryMuscles.add(selectedStructure.meshName);
+          if (bilateralSync) {
+            const mirror = getMirrorMeshName(selectedStructure.meshName);
+            if (mirror) primaryMuscles.add(mirror);
+          }
         }
         const { originBones, insertionBones } = getAttachmentBonesForMuscle(
           selectedStructure,
@@ -493,6 +678,8 @@ export default function App() {
         primaryBones,
         subBones,
         warningBones,
+        bundleColors,
+        selectedBundleMesh,
       } as HighlightSet,
       vectorArrows: arrows,
       legend: leg,
@@ -511,46 +698,148 @@ export default function App() {
     symptomPins,
     selectedStructure,
     bilateralSync,
+    bundleFocusMode,
   ]);
 
   const searchResults = useMemo(() => searchAllAnatomy(searchQuery), [searchQuery]);
+
+  // Stage Header title & Latin subtitle
+  const stageHeading = useMemo(() => {
+    if (symptomLocatorOpen) {
+      return { title: '3D 症状定位板', latin: 'Surface Symptom Locator' };
+    }
+    if (activePosture) {
+      return { title: activePosture.titleZh, latin: activePosture.titleEn };
+    }
+    if (activeComp) {
+      return { title: activeComp.titleZh, latin: activeComp.titleEn };
+    }
+    if (activeMotion) {
+      return {
+        title:
+          lang === 'ja'
+            ? activeMotion.titleJa
+            : lang === 'en'
+              ? activeMotion.titleEn
+              : activeMotion.titleZh,
+        latin: activeMotion.titleEn,
+      };
+    }
+    if (selectedStructure) {
+      const groupHeading = GROUP_HEADING_META[selectedStructure.groupKey];
+      if (groupHeading && stageBundleTabs.length > 1) {
+        return { title: groupHeading.zh, latin: groupHeading.latin };
+      }
+      return {
+        title: getDisplayTitle(selectedStructure, lang),
+        latin: selectedStructure.nameEn,
+      };
+    }
+    return { title: '日本解剖图鉴工作台', latin: 'Rehab Anatomy Studio · Monograph Edition' };
+  }, [
+    symptomLocatorOpen,
+    activePosture,
+    activeComp,
+    activeMotion,
+    selectedStructure,
+    stageBundleTabs.length,
+    lang,
+  ]);
+
+  const showPoseButton =
+    !activeMotion && !activePosture && !activeComp && !symptomLocatorOpen && Boolean(activeSchematic);
 
   return (
     <div className="app-shell">
       <header className="app-header">
         <div className="header-left">
           <button
-            className="icon-btn"
-            onClick={() => setSidebarCollapsed((c) => !c)}
-            title="折叠/展开侧边目录"
+            type="button"
+            className={`index-toggle-btn ${sidebarOpen ? 'active' : ''}`}
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-expanded={sidebarOpen}
+            aria-label="打开或收起目录"
           >
-            <Menu size={17} />
+            <BookOpen size={14} />
+            <span>目录</span>
           </button>
           <div className="brand-mark">
-            <span className="brand-dot" />
             <span className="brand-title">Rehab Anatomy Studio</span>
-            <span className="brand-badge">v0.2 统一引擎</span>
+            <span className="brand-edition">解剖图鉴</span>
           </div>
         </div>
 
+        <nav className="header-mode-nav" aria-label="工作台模式">
+          <button
+            type="button"
+            className={`mode-link-btn ${activeTab === 'anatomy' && !symptomLocatorOpen ? 'active' : ''}`}
+            onClick={() => handleTabChange('anatomy')}
+          >
+            图谱
+          </button>
+          <button
+            type="button"
+            className={`mode-link-btn ${activeTab === 'motions' ? 'active' : ''}`}
+            onClick={() => handleTabChange('motions')}
+          >
+            动作
+          </button>
+          <button
+            type="button"
+            className={`mode-link-btn ${activeTab === 'posture' ? 'active' : ''}`}
+            onClick={() => handleTabChange('posture')}
+          >
+            体态
+          </button>
+          <button
+            type="button"
+            className={`mode-link-btn ${activeTab === 'compensation' ? 'active' : ''}`}
+            onClick={() => handleTabChange('compensation')}
+          >
+            代偿
+          </button>
+          <button
+            type="button"
+            className={`mode-link-btn ${symptomLocatorOpen ? 'active' : ''}`}
+            onClick={handleOpenSymptomLocator}
+          >
+            症状
+          </button>
+          <button
+            type="button"
+            className={`mode-link-btn ${activeTab === 'dictionary' ? 'active' : ''}`}
+            onClick={() => handleTabChange('dictionary')}
+          >
+            词典
+          </button>
+          <button
+            type="button"
+            className={`mode-link-btn ${activeTab === 'quiz' ? 'active' : ''}`}
+            onClick={() => handleTabChange('quiz')}
+          >
+            测验
+          </button>
+        </nav>
+
         <div className="header-search" ref={searchWrapRef}>
           <div className="search-input-wrap">
-            <Search size={15} style={{ color: 'var(--ab-ink-muted)' }} />
+            <Search size={14} style={{ color: 'var(--ras-ink-muted)', flexShrink: 0 }} />
             <input
               type="text"
               className="search-input"
-              placeholder="搜肌肉/骨骼/关节动作/体态或症状（如 骨盆前倾 / TFL代偿 / 胸椎旋转 / 肩外展 / 三角肌）…"
+              placeholder="检索肌肉、骨骼、动作或体态…"
               value={searchQuery}
               onFocus={() => setSearchFocused(true)}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
             {searchQuery && (
               <button
+                type="button"
                 className="search-clear-btn"
                 onClick={() => setSearchQuery('')}
                 aria-label="清空搜索"
               >
-                <X size={14} />
+                <X size={13} />
               </button>
             )}
           </div>
@@ -568,9 +857,10 @@ export default function App() {
                 <>
                   {searchResults.postures.length > 0 && (
                     <>
-                      <div className="search-group-label">体态解剖对照 · Posture</div>
+                      <div className="search-group-label">体态失衡</div>
                       {searchResults.postures.map((p) => (
                         <button
+                          type="button"
                           key={p.id}
                           className="search-item"
                           onClick={() => {
@@ -582,16 +872,17 @@ export default function App() {
                             <span className="search-item-title">{p.titleZh}</span>
                             <span className="search-item-sub">{p.tags.join(' · ')}</span>
                           </div>
-                          <span className="tag-pill muscle">体态</span>
+                          <span className="search-item-kind">体态</span>
                         </button>
                       ))}
                     </>
                   )}
                   {searchResults.compensations.length > 0 && (
                     <>
-                      <div className="search-group-label">代偿解剖专题 · Compensation</div>
+                      <div className="search-group-label">发力代偿</div>
                       {searchResults.compensations.map((c) => (
                         <button
+                          type="button"
                           key={c.id}
                           className="search-item"
                           onClick={() => {
@@ -603,16 +894,17 @@ export default function App() {
                             <span className="search-item-title">{c.titleZh}</span>
                             <span className="search-item-sub">{c.triggerAction}</span>
                           </div>
-                          <span className="tag-pill motion">代偿</span>
+                          <span className="search-item-kind">代偿</span>
                         </button>
                       ))}
                     </>
                   )}
                   {searchResults.motions.length > 0 && (
                     <>
-                      <div className="search-group-label">动作解剖 · Joint Motions</div>
+                      <div className="search-group-label">关节运动</div>
                       {searchResults.motions.map((m) => (
                         <button
+                          type="button"
                           key={m.id}
                           className="search-item"
                           onClick={() => {
@@ -622,18 +914,23 @@ export default function App() {
                         >
                           <div className="search-item-main">
                             <span className="search-item-title">{m.titleZh}</span>
-                            <span className="search-item-sub">{m.titleEn} · {m.planeText}</span>
+                            <span className="search-item-sub">
+                              {m.titleEn} · {m.planeText}
+                            </span>
                           </div>
-                          <span className="tag-pill bone">动作</span>
+                          <span className="search-item-kind">动作</span>
                         </button>
                       ))}
                     </>
                   )}
                   {searchResults.structures.length > 0 && (
                     <>
-                      <div className="search-group-label">解剖结构 · 668 Structures</div>
+                      <div className="search-group-label">
+                        解剖结构 ({ANATOMY_CATALOG.length})
+                      </div>
                       {searchResults.structures.map((s) => (
                         <button
+                          type="button"
                           key={s.meshName}
                           className="search-item"
                           onClick={() => {
@@ -643,9 +940,12 @@ export default function App() {
                         >
                           <div className="search-item-main">
                             <span className="search-item-title">{getDisplayTitle(s, lang)}</span>
-                            <span className="search-item-sub">{s.nameEn} · {s.fmaId}</span>
+                            <span className="search-item-sub">
+                              {s.nameEn}
+                              {s.fmaId ? ` · ${s.fmaId}` : ''}
+                            </span>
                           </div>
-                          <span className={`tag-pill ${s.kind}`}>
+                          <span className="search-item-kind">
                             {s.kind === 'bone' ? '骨骼' : '肌肉'}
                           </span>
                         </button>
@@ -659,9 +959,10 @@ export default function App() {
         </div>
 
         <div className="header-right">
-          <div className="segmented" role="group" aria-label="Language">
+          <div className="lang-switch" role="group" aria-label="语言切换">
             {(['zh', 'en', 'ja'] as LangCode[]).map((code) => (
               <button
+                type="button"
                 key={code}
                 className={lang === code ? 'active' : ''}
                 onClick={() => setLang(code)}
@@ -675,12 +976,13 @@ export default function App() {
 
       <div className="workspace-body">
         <Sidebar
-          collapsed={sidebarCollapsed}
+          collapsed={!sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
           lang={lang}
           activeTab={activeTab}
           onTabChange={handleTabChange}
           selectedMeshName={selectedMeshName}
-          onSelectStructure={handleSelectStructure}
+          onSelectStructure={(mesh) => handleSelectStructure(mesh)}
           activeMotionId={activeMotionId}
           onSelectMotion={handleSelectMotion}
           activePostureId={activePostureId}
@@ -695,67 +997,142 @@ export default function App() {
         />
 
         <main className="center-stage">
-          <AnatomyViewport
-            lang={lang}
-            colorMode={colorMode}
-            onColorModeChange={setColorMode}
-            layerFilter={layerFilter}
-            onLayerFilterChange={setLayerFilter}
-            muscleOpacity={muscleOpacity}
-            onMuscleOpacityChange={setMuscleOpacity}
-            skeletonOpacity={skeletonOpacity}
-            onSkeletonOpacityChange={setSkeletonOpacity}
-            isolateSelected={isolateSelected}
-            onToggleIsolate={() => setIsolateSelected((v) => !v)}
-            bilateralSync={bilateralSync}
-            onToggleBilateral={() => setBilateralSync((v) => !v)}
-            showVectorArrows={showVectorArrows}
-            onToggleVectorArrows={() => setShowVectorArrows((v) => !v)}
-            vectorArrows={vectorArrows}
-            hiddenMeshes={hiddenMeshes}
-            onUnhideAll={() => setHiddenMeshes(new Set())}
-            selectedMeshName={selectedMeshName}
-            onSelectMesh={handleSelectStructure}
-            highlights={highlights}
-            legend={legend}
-            activeMotion={activeMotion}
-            motionPhase={motionPhase}
-            onMotionPhaseChange={(v) => {
-              setMotionPlaying(false);
-              setMotionPhase(v);
-            }}
-            motionPlaying={motionPlaying}
-            onToggleMotionPlaying={() => setMotionPlaying((p) => !p)}
-            showAntagonists={effectiveShowWarning}
-            cameraRequest={cameraRequest}
-            quizMode={activeTab === 'quiz'}
-            symptomPins={symptomPins}
-            activePinId={activePinId}
-            pinDropMode={pinDropMode}
-            onTogglePinDropMode={() => {
-              const next = !pinDropMode;
-              setPinDropMode(next);
-              if (next) setSymptomLocatorOpen(true);
-            }}
-            onDropSymptomPin={handleDropSymptomPin}
-          />
+          <div className="stage-header">
+            <div className="stage-title-block">
+              <h1 className="stage-h1">{stageHeading.title}</h1>
+              <div className="stage-latin">{stageHeading.latin}</div>
+            </div>
 
-          {activeTab === 'dictionary' && (
-            <DictionaryOverlay lang={lang} onJumpTo3D={handleSelectStructure} />
-          )}
+            <div className="stage-controls-right">
+              {stageBundleTabs.length > 1 &&
+                !activeMotion &&
+                !activePosture &&
+                !activeComp &&
+                !symptomLocatorOpen && (
+                  <div className="bundle-tabs" role="tablist" aria-label="肌束分部">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={bundleFocusMode === 'all'}
+                      className={`bundle-tab-btn ${bundleFocusMode === 'all' ? 'active' : ''}`}
+                      onClick={() => handleSelectBundleTab(null)}
+                      onMouseEnter={() => setHoveredMeshName(null)}
+                    >
+                      总览全部
+                    </button>
+                    {stageBundleTabs.map((tab) => {
+                      const isActive =
+                        bundleFocusMode === 'single' && selectedMeshName === tab.meshName;
+                      return (
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          key={tab.meshName}
+                          className={`bundle-tab-btn ${isActive ? 'active' : ''}`}
+                          onClick={() => handleSelectBundleTab(tab.meshName)}
+                          onMouseEnter={() => setHoveredMeshName(tab.meshName)}
+                          onMouseLeave={() => setHoveredMeshName(null)}
+                        >
+                          <span
+                            className="mineral-swatch-sm"
+                            style={{ background: tab.colorHex }}
+                            aria-hidden="true"
+                          />
+                          <span>{tab.labelZh}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
-          {activeTab === 'quiz' && (
-            <QuizFloatingCard
+              {showPoseButton && activeSchematic && (
+                <button
+                  type="button"
+                  className={`pose-toggle-btn ${poseMode === 'elevated' ? 'elevated' : ''}`}
+                  onClick={() =>
+                    setPoseMode((prev) => (prev === 'rest' ? 'elevated' : 'rest'))
+                  }
+                >
+                  {poseMode === 'elevated'
+                    ? `复位 ${activeSchematic.restPoseLabelZh}`
+                    : `演示 ${activeSchematic.elevatedPoseLabelZh}`}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="stage-viewport-wrap">
+            <ExtendedViewport
               lang={lang}
-              target={quizQuestion.target}
-              options={quizQuestion.options}
-              pickedMesh={quizPicked}
-              onPick={handleQuizPick}
-              onNext={handleQuizNext}
-              correctCount={savedState.quizCorrect}
-              totalCount={savedState.quizTotal}
+              colorMode={colorMode}
+              onColorModeChange={setColorMode}
+              layerFilter={layerFilter}
+              onLayerFilterChange={setLayerFilter}
+              muscleOpacity={muscleOpacity}
+              onMuscleOpacityChange={setMuscleOpacity}
+              skeletonOpacity={skeletonOpacity}
+              onSkeletonOpacityChange={setSkeletonOpacity}
+              isolateSelected={isolateSelected}
+              onToggleIsolate={() => setIsolateSelected((v) => !v)}
+              bilateralSync={bilateralSync}
+              onToggleBilateral={() => setBilateralSync((v) => !v)}
+              showVectorArrows={showVectorArrows}
+              onToggleVectorArrows={() => setShowVectorArrows((v) => !v)}
+              vectorArrows={vectorArrows}
+              hiddenMeshes={hiddenMeshes}
+              onUnhideAll={() => setHiddenMeshes(new Set())}
+              selectedMeshName={selectedMeshName}
+              onSelectMesh={(mesh) => handleSelectStructure(mesh, { toggleSame: true })}
+              hoveredMeshName={hoveredMeshName}
+              onHoverMesh={setHoveredMeshName}
+              poseMode={poseMode}
+              showFibers={showFibers}
+              multiBundleMode={bundleFocusMode === 'all'}
+              highlights={highlights}
+              legend={legend}
+              activeMotion={activeMotion}
+              motionPhase={motionPhase}
+              onMotionPhaseChange={(v) => {
+                setMotionPlaying(false);
+                setMotionPhase(v);
+              }}
+              motionPlaying={motionPlaying}
+              onToggleMotionPlaying={() => setMotionPlaying((p) => !p)}
+              showAntagonists={effectiveShowWarning}
+              cameraRequest={cameraRequest}
+              quizMode={activeTab === 'quiz'}
+              symptomPins={symptomPins}
+              activePinId={activePinId}
+              pinDropMode={pinDropMode}
+              onTogglePinDropMode={() => {
+                const next = !pinDropMode;
+                setPinDropMode(next);
+                if (next) setSymptomLocatorOpen(true);
+              }}
+              onDropSymptomPin={handleDropSymptomPin}
             />
-          )}
+
+            {activeTab === 'dictionary' && (
+              <DictionaryOverlay
+                lang={lang}
+                onJumpTo3D={(mesh) => handleSelectStructure(mesh)}
+              />
+            )}
+
+            {activeTab === 'quiz' && (
+              <QuizFloatingCard
+                lang={lang}
+                target={quizQuestion.target}
+                options={quizQuestion.options}
+                pickedMesh={quizPicked}
+                onPick={handleQuizPick}
+                onNext={handleQuizNext}
+                correctCount={savedState.quizCorrect}
+                totalCount={savedState.quizTotal}
+              />
+            )}
+          </div>
         </main>
 
         {symptomLocatorOpen ? (
@@ -780,7 +1157,7 @@ export default function App() {
             onUpdatePinNote={(id, note) =>
               setSymptomPins((prev) => prev.map((p) => (p.id === id ? { ...p, note } : p)))
             }
-            onSelectStructure={handleSelectStructure}
+            onSelectStructure={(mesh) => handleSelectStructure(mesh)}
           />
         ) : activePosture ? (
           <PostureInspector
@@ -788,7 +1165,7 @@ export default function App() {
             pattern={activePosture}
             isolateSelected={isolateSelected}
             onToggleIsolate={() => setIsolateSelected((v) => !v)}
-            onSelectStructure={handleSelectStructure}
+            onSelectStructure={(mesh) => handleSelectStructure(mesh)}
             onClose={() => {
               setActivePostureId(null);
               setActiveTab('anatomy');
@@ -802,7 +1179,7 @@ export default function App() {
             onViewModeChange={setCompViewMode}
             isolateSelected={isolateSelected}
             onToggleIsolate={() => setIsolateSelected((v) => !v)}
-            onSelectStructure={handleSelectStructure}
+            onSelectStructure={(mesh) => handleSelectStructure(mesh)}
             onClose={() => {
               setActiveCompId(null);
               setActiveTab('anatomy');
@@ -813,25 +1190,40 @@ export default function App() {
             lang={lang}
             selectedStructure={selectedStructure}
             activeMotion={activeMotion}
-            bilateralSync={bilateralSync}
+            motionPhase={motionPhase}
+            onMotionPhaseChange={(v) => {
+              setMotionPlaying(false);
+              setMotionPhase(v);
+            }}
+            poseMode={poseMode}
+            onPoseModeChange={setPoseMode}
+            hoveredMeshName={hoveredMeshName}
+            onHoverMesh={setHoveredMeshName}
+            bundleFocusMode={bundleFocusMode}
+            onSelectBundleFromSchematic={handleSelectBundleTab}
             isolateSelected={isolateSelected}
             onToggleIsolate={() => setIsolateSelected((v) => !v)}
             onHideMesh={handleHideMesh}
-            onSelectStructure={handleSelectStructure}
+            onSelectStructure={(mesh) => handleSelectStructure(mesh)}
             onSelectMotion={handleSelectMotion}
             onSelectPosture={handleSelectPosture}
             onSelectComp={handleSelectComp}
             onClearMotion={() => {
               setActiveMotionId(null);
               setMotionPlaying(false);
+              setActiveTab('anatomy');
+              if (!selectedMeshName) {
+                setSelectedMeshName('clavicular part of right pectoralis major');
+                setBundleFocusMode('all');
+              }
             }}
             showAntagonists={showAntagonists}
             onToggleAntagonists={() => setShowAntagonists((v) => !v)}
             isBookmarked={
-              selectedMeshName ? savedState.bookmarks.includes(selectedMeshName) : false
+              selectedStructure ? savedState.bookmarks.includes(selectedStructure.meshName) : false
             }
             onToggleBookmark={handleToggleBookmark}
-            noteText={selectedMeshName ? savedState.notes[selectedMeshName] ?? '' : ''}
+            noteText={selectedStructure ? (savedState.notes[selectedStructure.meshName] ?? '') : ''}
             onNoteChange={handleNoteChange}
           />
         )}

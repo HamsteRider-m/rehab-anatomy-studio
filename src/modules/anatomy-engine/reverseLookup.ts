@@ -23,6 +23,13 @@ function matchesAnyPattern(meshName: string, patterns: string[]): boolean {
   const baseNoSide = lower.replace(/\b(left|right)\b/g, '').replace(/\s+/g, ' ').trim();
   return patterns.some((p) => {
     const pl = p.toLowerCase();
+    const hasLeft = /\bleft\b/i.test(pl);
+    const hasRight = /\bright\b/i.test(pl);
+    if (hasLeft || hasRight) {
+      if (hasLeft && !/\bleft\b/i.test(lower)) return false;
+      if (hasRight && !/\bright\b/i.test(lower)) return false;
+      return lower.includes(pl);
+    }
     const pNoSide = pl.replace(/\b(left|right)\b/g, '').replace(/\s+/g, ' ').trim();
     return lower.includes(pl) || (pNoSide.length >= 5 && baseNoSide.includes(pNoSide));
   });

@@ -44,65 +44,48 @@ export const DictionaryOverlay: React.FC<DictionaryOverlayProps> = ({
   return (
     <div className="dictionary-overlay">
       <div className="dict-toolbar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <strong style={{ fontSize: 15 }}>解剖词典（{filtered.length} / {ANATOMY_CATALOG.length}）</strong>
+        <span className="dict-title">
+          解剖词典（{filtered.length} / {ANATOMY_CATALOG.length}）
+        </span>
+        <input
+          type="text"
+          className="folio-input"
+          style={{ width: 260 }}
+          placeholder="过滤中/英/日文名称、FMA ID 或动作功能…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <select
+          className="folio-select"
+          style={{ width: 140 }}
+          value={kind}
+          onChange={(e) => setKind(e.target.value as 'all' | 'muscle' | 'bone')}
+        >
+          <option value="all">全部类型</option>
+          <option value="muscle">骨骼肌 / 肌腱</option>
+          <option value="bone">骨骼</option>
+        </select>
+        <select
+          className="folio-select"
+          style={{ width: 150 }}
+          value={region}
+          onChange={(e) => setRegion(e.target.value as RegionId | 'all')}
+        >
+          <option value="all">全部部位</option>
+          {(Object.keys(REGION_META) as RegionId[]).map((r) => (
+            <option key={r} value={r}>
+              {REGION_META[r].zh}
+            </option>
+          ))}
+        </select>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
           <input
-            type="text"
-            placeholder="过滤中/英/日文名称、FMA ID 或动作功能…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            style={{
-              height: 32,
-              width: 260,
-              padding: '0 10px',
-              borderRadius: 'var(--ab-radius)',
-              border: '1px solid var(--ab-border)',
-              background: 'var(--ab-bg-subtle)',
-              fontSize: 12.5,
-            }}
+            type="checkbox"
+            checked={onlyCurated}
+            onChange={(e) => setOnlyCurated(e.target.checked)}
           />
-          <select
-            value={kind}
-            onChange={(e) => setKind(e.target.value as 'all' | 'muscle' | 'bone')}
-            style={{
-              height: 32,
-              padding: '0 8px',
-              borderRadius: 'var(--ab-radius)',
-              border: '1px solid var(--ab-border)',
-              background: 'var(--ab-bg)',
-            }}
-          >
-            <option value="all">全部类型</option>
-            <option value="muscle">骨骼肌 / 肌腱</option>
-            <option value="bone">骨骼</option>
-          </select>
-          <select
-            value={region}
-            onChange={(e) => setRegion(e.target.value as RegionId | 'all')}
-            style={{
-              height: 32,
-              padding: '0 8px',
-              borderRadius: 'var(--ab-radius)',
-              border: '1px solid var(--ab-border)',
-              background: 'var(--ab-bg)',
-            }}
-          >
-            <option value="all">全部部位</option>
-            {(Object.keys(REGION_META) as RegionId[]).map((r) => (
-              <option key={r} value={r}>
-                {REGION_META[r].zh}
-              </option>
-            ))}
-          </select>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5 }}>
-            <input
-              type="checkbox"
-              checked={onlyCurated}
-              onChange={(e) => setOnlyCurated(e.target.checked)}
-            />
-            仅显示含详尽起止点解析的重点结构
-          </label>
-        </div>
+          仅显示重点起止点解析结构
+        </label>
       </div>
 
       <div className="dict-table-wrap">
@@ -110,35 +93,47 @@ export const DictionaryOverlay: React.FC<DictionaryOverlayProps> = ({
           <thead>
             <tr>
               <th>中文名称</th>
-              <th>English / 日本語</th>
-              <th>部位 / 层级</th>
-              <th>FMA ID</th>
+              <th>学名 / 日本語</th>
+              <th>部位与层级</th>
+              <th>FMA 编码</th>
               <th>操作</th>
             </tr>
           </thead>
           <tbody>
             {filtered.slice(0, 250).map((item) => (
               <tr key={item.meshName}>
-                <td style={{ fontWeight: 600 }}>{item.nameZh}</td>
+                <td style={{ fontWeight: 600, fontFamily: 'var(--ras-font-serif)' }}>
+                  {item.nameZh}
+                </td>
                 <td>
-                  <div>{item.nameEn}</div>
+                  <div
+                    style={{
+                      fontFamily: "Georgia, 'Times New Roman', serif",
+                      fontStyle: 'italic',
+                      color: 'var(--ras-ink-secondary)',
+                    }}
+                  >
+                    {item.nameEn}
+                  </div>
                   {item.nameJa !== item.nameEn && (
-                    <div style={{ fontSize: 11.5, color: 'var(--ab-ink-light)' }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--ras-ink-muted)' }}>
                       {item.nameJa}
                     </div>
                   )}
                 </td>
                 <td>
-                  <span className={`tag-pill ${item.kind}`}>
-                    {REGION_META[item.region].zh} ·{' '}
-                    {item.kind === 'bone' ? '骨' : item.layer === 'deep' ? '深层' : '浅层'}
-                  </span>
+                  {REGION_META[item.region].zh} ·{' '}
+                  {item.kind === 'bone' ? '骨骼' : item.layer === 'deep' ? '深层肌' : '浅层肌'}
                 </td>
-                <td style={{ fontFamily: 'var(--ab-font-mono)', fontSize: 11.5 }}>
+                <td style={{ fontFamily: 'var(--ras-font-mono)', fontSize: 12.5 }}>
                   {item.fmaId || '—'}
                 </td>
                 <td>
-                  <button className="soft-btn" onClick={() => onJumpTo3D(item.meshName)}>
+                  <button
+                    type="button"
+                    className="underline-action-btn"
+                    onClick={() => onJumpTo3D(item.meshName)}
+                  >
                     <Compass size={13} />
                     3D 定位
                   </button>
@@ -184,16 +179,18 @@ export const QuizFloatingCard: React.FC<QuizCardProps> = ({
 
   return (
     <div className="quiz-floating-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span className="tag-pill muscle">3D 视觉定位测验</span>
-        <span style={{ fontSize: 11.5, color: 'var(--ab-ink-light)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <span style={{ fontFamily: 'var(--ras-font-serif)', fontWeight: 700, fontSize: 15 }}>
+          3D 视觉定位测验
+        </span>
+        <span style={{ fontSize: 12.5, color: 'var(--ras-ink-secondary)' }}>
           正确率 {accuracy}% ({correctCount}/{totalCount})
         </span>
       </div>
-      <div style={{ fontWeight: 700, fontSize: 14.5 }}>
-        请识别 3D 模型中以重点色（#bb5d5d）高亮的结构：
+      <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--ras-ink-primary)' }}>
+        请识别 3D 模型中重点高亮的解剖结构：
       </div>
-      <div style={{ fontSize: 12, color: 'var(--ab-ink-light)' }}>
+      <div style={{ fontSize: 12.5, color: 'var(--ras-ink-secondary)' }}>
         所属区域：{REGION_META[target.region].zh} ·{' '}
         {target.layer === 'deep' ? '深层肌肉（已自动剥离浅层）' : '浅层肌肉'}
       </div>
@@ -206,13 +203,23 @@ export const QuizFloatingCard: React.FC<QuizCardProps> = ({
           }
           return (
             <button
+              type="button"
               key={opt.meshName}
               className={cls}
               disabled={answered}
               onClick={() => onPick(opt.meshName)}
             >
-              <div>{getDisplayTitle(opt, lang)}</div>
-              <div style={{ fontSize: 11, opacity: 0.72 }}>{opt.nameEn}</div>
+              <div style={{ fontWeight: 600 }}>{getDisplayTitle(opt, lang)}</div>
+              <div
+                style={{
+                  fontFamily: "Georgia, 'Times New Roman', serif",
+                  fontStyle: 'italic',
+                  fontSize: 12.5,
+                  color: 'var(--ras-ink-muted)',
+                }}
+              >
+                {opt.nameEn}
+              </div>
             </button>
           );
         })}
@@ -224,8 +231,8 @@ export const QuizFloatingCard: React.FC<QuizCardProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingTop: 6,
-            borderTop: '1px solid var(--ab-border-light)',
+            paddingTop: 8,
+            borderTop: '1px solid var(--ras-rule-hairline)',
           }}
         >
           <span
@@ -233,16 +240,16 @@ export const QuizFloatingCard: React.FC<QuizCardProps> = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: 5,
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: 600,
-              color: isCorrect ? 'var(--ab-success)' : 'var(--ab-primary)',
+              color: isCorrect ? 'var(--ras-pigment-yanagi-back)' : 'var(--ras-pigment-bengara-back)',
             }}
           >
             {isCorrect ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
-            {isCorrect ? '回答正确！' : `正确答案：${target.nameZh}`}
+            {isCorrect ? '回答正确' : `正确答案：${target.nameZh}`}
           </span>
-          <button className="soft-btn active" onClick={onNext}>
-            <RefreshCw size={12} />
+          <button type="button" className="underline-action-btn active" onClick={onNext}>
+            <RefreshCw size={13} />
             下一题
           </button>
         </div>

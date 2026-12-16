@@ -1,5 +1,6 @@
 export * from './types';
 export * from './catalog';
+export * from './musclePartitioning';
 export * from './vectorArrows';
 export * from './data/motions';
 export * from './data/posturePatterns';
