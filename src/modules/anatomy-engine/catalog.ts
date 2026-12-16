@@ -6,6 +6,7 @@ import type {
   SideCode,
   StructureRecord,
 } from './types';
+import { getPhysicalSplitDefinitions, isDuplicateMeshName, MINERAL_PALETTE } from './musclePartitioning';
 
 interface RawMuscleJson {
   name: string;
@@ -37,6 +38,13 @@ interface CuratedMuscleProfile {
   actionsText: string;
   innervation: string;
   studyNote: string;
+  bundleColorHex?: string;
+  bundleLabelZh?: string;
+  bundleOrder?: number;
+  schematicId?: string;
+  fmaId?: string;
+  isTendon?: boolean;
+  useFullNameZh?: boolean;
   camera?: CameraTargetSpec;
 }
 
@@ -86,6 +94,7 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /sternocleidomastoid/i,
     groupKey: 'sternocleidomastoid',
+    schematicId: 'sternocleidomastoid',
     nameZh: '胸锁乳突肌',
     nameJa: '胸鎖乳突筋',
     region: 'head_neck',
@@ -102,6 +111,8 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /masseter/i,
     groupKey: 'masseter',
+    schematicId: 'masseter',
+    fmaId: 'FMA49049',
     nameZh: '咬肌',
     nameJa: '咬筋',
     region: 'head_neck',
@@ -118,6 +129,8 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /temporalis/i,
     groupKey: 'temporalis',
+    schematicId: 'temporalis',
+    fmaId: 'FMA49006',
     nameZh: '颞肌',
     nameJa: '側頭筋',
     region: 'head_neck',
@@ -162,34 +175,69 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     studyNote: '在颈部回旋时与对侧胸锁乳突肌形成力学偶联，共同完成精准转向。',
   },
   {
-    match: /pectoralis major/i,
+    match: /clavicular part of (left|right) pectoralis major/i,
     groupKey: 'pectoralis_major',
-    nameZh: '胸大肌',
-    nameJa: '大胸筋',
+    schematicId: 'pectoralis_major',
+    nameZh: '胸大肌（锁骨部）',
+    nameJa: '大胸筋（鎖骨部）',
     region: 'torso_core',
     layer: 'superficial',
-    originText: '锁骨内侧半（锁骨部）、胸骨与第 1–6 肋软骨（胸肋部）、腹直肌鞘前层（腹部）',
+    originText: '锁骨内侧半前缘',
     insertionText: '肱骨大结节嵴（结节间沟外侧唇）',
-    originBonePatterns: [
-      'clavicle',
-      'body of sternum',
-      'manubrium',
-      'first rib',
-      'second rib',
-      'third rib',
-      'fourth rib',
-      'fifth rib',
-      'sixth rib',
-    ],
+    originBonePatterns: ['clavicle'],
     insertionBonePatterns: ['humerus'],
-    actionsText: '肩关节水平内收、内旋；锁骨部协助肩关节前屈，胸肋部协助伸展',
+    actionsText: '肩关节前屈、水平内收与内旋',
+    innervation: '胸外侧神经（C5–C7）',
+    studyNote: '锁骨部仅起于锁骨，纤维斜向外下汇入胸大肌腱。',
+    bundleColorHex: MINERAL_PALETTE.bengara,
+    bundleLabelZh: '锁骨部',
+    bundleOrder: 0,
+    camera: { position: [0.24, 1.32, 0.78], target: [0, 1.28, 0.04] },
+  },
+  {
+    match: /sternocostal part of (left|right) pectoralis major/i,
+    groupKey: 'pectoralis_major',
+    schematicId: 'pectoralis_major',
+    nameZh: '胸大肌（胸肋部）',
+    nameJa: '大胸筋（胸肋部）',
+    region: 'torso_core',
+    layer: 'superficial',
+    originText: '胸骨柄与胸骨体前面、第 1–6 肋软骨',
+    insertionText: '肱骨大结节嵴（结节间沟外侧唇）',
+    originBonePatterns: ['body of sternum', 'manubrium', 'first rib', 'second rib', 'third rib', 'fourth rib', 'fifth rib', 'sixth rib'],
+    insertionBonePatterns: ['humerus'],
+    actionsText: '肩关节内收、水平内收与内旋，并从屈曲位辅助伸展',
     innervation: '胸外侧神经（C5–C7）与胸内侧神经（C8–T1）',
-    studyNote: 'BodyExplorer 拆分为锁骨部、胸肋部与腹部三束，可分别查看不同纤维走向的力学差异。',
+    studyNote: '胸肋部构成胸大肌主要肌腹，起于胸骨与上六肋软骨。',
+    bundleColorHex: MINERAL_PALETTE.ainezumi,
+    bundleLabelZh: '胸肋部',
+    bundleOrder: 1,
+    camera: { position: [0.24, 1.32, 0.78], target: [0, 1.28, 0.04] },
+  },
+  {
+    match: /abdominal part of (left|right) pectoralis major/i,
+    groupKey: 'pectoralis_major',
+    schematicId: 'pectoralis_major',
+    nameZh: '胸大肌（腹部）',
+    nameJa: '大胸筋（腹部）',
+    region: 'torso_core',
+    layer: 'superficial',
+    originText: '第 5–7 肋软骨邻近的腹直肌鞘前层',
+    insertionText: '肱骨大结节嵴（结节间沟外侧唇）',
+    originBonePatterns: ['fifth rib', 'sixth rib', 'seventh rib'],
+    insertionBonePatterns: ['humerus'],
+    actionsText: '辅助肩关节内收、内旋，并从屈曲位伸展肩关节',
+    innervation: '胸内侧神经（C8–T1）',
+    studyNote: '最下方的腹部分束，以第 5–7 肋区为骨性定位。',
+    bundleColorHex: MINERAL_PALETTE.yanagi,
+    bundleLabelZh: '腹部',
+    bundleOrder: 2,
     camera: { position: [0.24, 1.32, 0.78], target: [0, 1.28, 0.04] },
   },
   {
     match: /pectoralis minor/i,
     groupKey: 'pectoralis_minor',
+    schematicId: 'pectoralis_minor',
     nameZh: '胸小肌',
     nameJa: '小胸筋',
     region: 'torso_core',
@@ -203,40 +251,78 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     studyNote: '位于胸大肌深面，紧张过短常导致圆肩与肩胛骨前倾。',
   },
   {
-    match: /deltoid/i,
+    match: /clavicular part of (left|right) deltoid/i,
     groupKey: 'deltoid',
-    nameZh: '三角肌',
-    nameJa: '三角筋',
-    region: 'shoulder_arm',
-    layer: 'superficial',
-    originText: '锁骨外侧 1/3（前束/锁骨部）、肩峰外侧缘（中束/肩峰部）、肩胛冈下唇（后束/肩胛冈部）',
-    insertionText: '肱骨外侧面三角肌粗隆',
-    originBonePatterns: ['clavicle', 'scapula'],
-    insertionBonePatterns: ['humerus'],
-    actionsText: '前束：肩前屈与内旋；中束：肩外展（15°–90°主动力）；后束：肩后伸与外旋',
-    innervation: '腋神经（C5–C6）',
-    studyNote: '覆盖肩关节的三大纤维束已独立拆模，是肩关节屈曲/外展图版的核心结构。',
+    schematicId: 'deltoid',
+    nameZh: '三角肌（锁骨前束）',
+    nameJa: '三角筋（鎖骨部）',
+    region: 'shoulder_arm', layer: 'superficial',
+    originText: '锁骨外侧 1/3 前缘', insertionText: '肱骨三角肌粗隆',
+    originBonePatterns: ['clavicle'], insertionBonePatterns: ['humerus'],
+    actionsText: '肩关节前屈、内旋并辅助水平内收', innervation: '腋神经（C5–C6）',
+    studyNote: '前束仅以锁骨为起点。', bundleColorHex: MINERAL_PALETTE.bengara, bundleLabelZh: '前束', bundleOrder: 0,
     camera: { position: [0.58, 1.36, 0.62], target: [0.16, 1.32, 0] },
   },
   {
-    match: /trapezius/i,
-    groupKey: 'trapezius',
-    nameZh: '斜方肌',
-    nameJa: '僧帽筋',
-    region: 'torso_core',
-    layer: 'superficial',
-    originText: '枕外隆突、项韧带、C7–T12 棘突（分为降部/上束、横部/中束、升部/下束）',
-    insertionText: '锁骨外侧 1/3、肩峰及肩胛冈上唇',
-    originBonePatterns: ['occipital bone', 'thoracic vertebra', 'seventh cervical vertebra'],
-    insertionBonePatterns: ['clavicle', 'scapula'],
-    actionsText: '上束上提并上回旋肩胛；中束后缩肩胛；下束下压并协同上回旋肩胛',
-    innervation: '副神经（CN XI）运动支及 C3–C4 本体感觉支',
-    studyNote: '模型已拆分为上束（降部）、中束（横部）和下束（升部），便于理解肩胛骨力偶平衡。',
+    match: /acromial part of (left|right) deltoid/i,
+    groupKey: 'deltoid', schematicId: 'deltoid',
+    nameZh: '三角肌（肩峰中束）', nameJa: '三角筋（肩峰部）',
+    region: 'shoulder_arm', layer: 'superficial',
+    originText: '肩胛骨肩峰外侧缘与上表面', insertionText: '肱骨三角肌粗隆',
+    originBonePatterns: ['scapula'], insertionBonePatterns: ['humerus'],
+    actionsText: '肩关节外展主力，稳定肱骨头', innervation: '腋神经（C5–C6）',
+    studyNote: '中束起于肩峰，是多羽状外展动力束。', bundleColorHex: MINERAL_PALETTE.ainezumi, bundleLabelZh: '中束', bundleOrder: 1,
+    camera: { position: [0.58, 1.36, 0.62], target: [0.16, 1.32, 0] },
+  },
+  {
+    match: /spinal part of (left|right) deltoid/i,
+    groupKey: 'deltoid', schematicId: 'deltoid',
+    nameZh: '三角肌（肩胛冈后束）', nameJa: '三角筋（棘下線部）',
+    region: 'shoulder_arm', layer: 'superficial',
+    originText: '肩胛冈下唇', insertionText: '肱骨三角肌粗隆',
+    originBonePatterns: ['scapula'], insertionBonePatterns: ['humerus'],
+    actionsText: '肩关节伸展、外旋并辅助水平外展', innervation: '腋神经（C5–C6）',
+    studyNote: '后束起于肩胛冈，控制肩后侧方向。', bundleColorHex: MINERAL_PALETTE.yanagi, bundleLabelZh: '后束', bundleOrder: 2,
+    camera: { position: [0.58, 1.36, -0.62], target: [0.16, 1.32, 0] },
+  },
+  {
+    match: /descending part of (left|right) trapezius/i,
+    groupKey: 'trapezius', schematicId: 'trapezius',
+    nameZh: '斜方肌（降部/上束）', nameJa: '僧帽筋（下行部）',
+    region: 'torso_core', layer: 'superficial',
+    originText: '枕外隆突、上项线内侧部、项韧带与 C7 棘突', insertionText: '锁骨外侧 1/3 后缘与肩胛骨肩峰',
+    originBonePatterns: ['occipital bone', 'seventh cervical vertebra'], insertionBonePatterns: ['clavicle', 'scapula'],
+    actionsText: '上提肩胛骨并协同上回旋', innervation: '副神经（CN XI）及 C3–C4 本体感觉支',
+    studyNote: '降部从枕颈区域走向锁骨与肩峰。', bundleColorHex: MINERAL_PALETTE.bengara, bundleLabelZh: '上束/降部', bundleOrder: 0,
+    camera: { position: [0.22, 1.38, -0.84], target: [0, 1.32, 0] },
+  },
+  {
+    match: /transverse part of (left|right) trapezius/i,
+    groupKey: 'trapezius', schematicId: 'trapezius',
+    nameZh: '斜方肌（横部/中束）', nameJa: '僧帽筋（横行部）',
+    region: 'torso_core', layer: 'superficial',
+    originText: 'T1–T4 棘突及棘上韧带', insertionText: '肩胛骨肩峰内侧缘与肩胛冈上唇',
+    originBonePatterns: ['first thoracic vertebra', 'second thoracic vertebra', 'third thoracic vertebra', 'fourth thoracic vertebra'], insertionBonePatterns: ['scapula'],
+    actionsText: '后缩并稳定肩胛骨', innervation: '副神经（CN XI）及 C3–C4 本体感觉支',
+    studyNote: '横部纤维近似水平，仅对应上胸椎至肩胛骨。', bundleColorHex: MINERAL_PALETTE.ainezumi, bundleLabelZh: '中束/横部', bundleOrder: 1,
+    camera: { position: [0.22, 1.38, -0.84], target: [0, 1.32, 0] },
+  },
+  {
+    match: /ascending part of (left|right) trapezius/i,
+    groupKey: 'trapezius', schematicId: 'trapezius',
+    nameZh: '斜方肌（升部/下束）', nameJa: '僧帽筋（上行部）',
+    region: 'torso_core', layer: 'superficial',
+    originText: 'T4–T12 棘突及棘上韧带', insertionText: '肩胛冈内侧端及肩胛冈结节',
+    originBonePatterns: ['thoracic vertebra'], insertionBonePatterns: ['scapula'],
+    actionsText: '下压肩胛骨，并与上束及前锯肌协同上回旋', innervation: '副神经（CN XI）及 C3–C4 本体感觉支',
+    studyNote: '升部仅连接胸椎与肩胛骨，不起于枕骨，也不止于锁骨。', bundleColorHex: MINERAL_PALETTE.yanagi, bundleLabelZh: '下束/升部', bundleOrder: 2,
     camera: { position: [0.22, 1.38, -0.84], target: [0, 1.32, 0] },
   },
   {
     match: /latissimus dorsi/i,
     groupKey: 'latissimus_dorsi',
+    schematicId: 'latissimus_dorsi',
+    fmaId: 'FMA13398',
     nameZh: '背阔肌',
     nameJa: '広背筋',
     region: 'torso_core',
@@ -328,6 +414,7 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /serratus anterior/i,
     groupKey: 'serratus_anterior',
+    schematicId: 'serratus_anterior',
     nameZh: '前锯肌',
     nameJa: '前鋸筋',
     region: 'torso_core',
@@ -371,19 +458,25 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     studyNote: '久坐耸肩人群最易紧张酸痛的深层颈肩连接肌。',
   },
   {
-    match: /biceps brachii/i,
-    groupKey: 'biceps_brachii',
-    nameZh: '肱二头肌',
-    nameJa: '上腕二頭筋',
-    region: 'shoulder_arm',
-    layer: 'superficial',
-    originText: '长头：肩胛骨盂上结节；短头：肩胛骨喙突尖',
-    insertionText: '桡骨粗隆及前臂筋膜（肱二头肌腱膜）',
-    originBonePatterns: ['scapula'],
-    insertionBonePatterns: ['radius'],
-    actionsText: '强力旋后前臂、屈曲肘关节，并协助肩关节前屈',
-    innervation: '肌皮神经（C5–C6）',
-    studyNote: 'AnatoBase 制作过程页示例（frame 001→006 上腕二頭筋・回外）：当肘屈 90° 时是前臂最强的旋后肌。',
+    match: /long head of (left|right) biceps brachii/i,
+    groupKey: 'biceps_brachii', schematicId: 'biceps_brachii',
+    nameZh: '肱二头肌（长头）', nameJa: '上腕二頭筋（長頭）',
+    region: 'shoulder_arm', layer: 'superficial',
+    originText: '肩胛骨盂上结节及盂唇', insertionText: '桡骨粗隆及前臂筋膜',
+    originBonePatterns: ['scapula'], insertionBonePatterns: ['radius'],
+    actionsText: '前臂旋后、屈肘，并稳定肱骨头及辅助肩前屈', innervation: '肌皮神经（C5–C6）',
+    studyNote: '长头腱跨越肩关节并穿过结节间沟。', bundleColorHex: MINERAL_PALETTE.bengara, bundleLabelZh: '长头', bundleOrder: 0,
+    camera: { position: [0.64, 1.18, 0.56], target: [0.22, 1.12, 0] },
+  },
+  {
+    match: /short head of (left|right) biceps brachii/i,
+    groupKey: 'biceps_brachii', schematicId: 'biceps_brachii',
+    nameZh: '肱二头肌（短头）', nameJa: '上腕二頭筋（短頭）',
+    region: 'shoulder_arm', layer: 'superficial',
+    originText: '肩胛骨喙突尖', insertionText: '桡骨粗隆及前臂筋膜',
+    originBonePatterns: ['scapula'], insertionBonePatterns: ['radius'],
+    actionsText: '前臂旋后、屈肘，并辅助肩前屈与内收', innervation: '肌皮神经（C5–C6）',
+    studyNote: '短头与喙肱肌共同起于喙突。', bundleColorHex: MINERAL_PALETTE.ainezumi, bundleLabelZh: '短头', bundleOrder: 1,
     camera: { position: [0.64, 1.18, 0.56], target: [0.22, 1.12, 0] },
   },
   {
@@ -417,19 +510,36 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     studyNote: '横跨肘外侧形成流畅的上臂-前臂过渡轮廓。',
   },
   {
-    match: /triceps brachii/i,
-    groupKey: 'triceps_brachii',
-    nameZh: '肱三头肌',
-    nameJa: '上腕三頭筋',
-    region: 'shoulder_arm',
-    layer: 'superficial',
-    originText: '长头：肩胛骨盂下结节；外侧头：肱骨背面桡神经沟上方；内侧头：桡神经沟下方',
-    insertionText: '尺骨鹰嘴',
-    originBonePatterns: ['scapula', 'humerus'],
-    insertionBonePatterns: ['ulna'],
-    actionsText: '伸展肘关节（全部三头）；长头同时协助肩关节后伸与内收',
-    innervation: '桡神经（C6–C8）',
-    studyNote: '模型精确拆分了长头、外侧头、内侧头三块独立网格。',
+    match: /long head of (left|right) triceps brachii/i,
+    groupKey: 'triceps_brachii', schematicId: 'triceps_brachii',
+    nameZh: '肱三头肌（长头）', nameJa: '上腕三頭筋（長頭）',
+    region: 'shoulder_arm', layer: 'superficial',
+    originText: '肩胛骨盂下结节', insertionText: '尺骨鹰嘴',
+    originBonePatterns: ['scapula'], insertionBonePatterns: ['ulna'],
+    actionsText: '伸肘，并协助肩关节伸展与内收', innervation: '桡神经（C6–C8）',
+    studyNote: '长头仅以肩胛骨为起点，是三头中唯一跨肩关节者。', bundleColorHex: MINERAL_PALETTE.bengara, bundleLabelZh: '长头', bundleOrder: 0,
+    camera: { position: [0.64, 1.18, -0.58], target: [0.22, 1.12, 0] },
+  },
+  {
+    match: /lateral head of (left|right) triceps brachii/i,
+    groupKey: 'triceps_brachii', schematicId: 'triceps_brachii',
+    nameZh: '肱三头肌（外侧头）', nameJa: '上腕三頭筋（外側頭）',
+    region: 'shoulder_arm', layer: 'superficial',
+    originText: '肱骨背面桡神经沟上方及外侧肌间隔', insertionText: '尺骨鹰嘴',
+    originBonePatterns: ['humerus'], insertionBonePatterns: ['ulna'],
+    actionsText: '强力伸展肘关节', innervation: '桡神经（C6–C8）',
+    studyNote: '外侧头仅起于肱骨。', bundleColorHex: MINERAL_PALETTE.ainezumi, bundleLabelZh: '外侧头', bundleOrder: 1,
+    camera: { position: [0.64, 1.18, -0.58], target: [0.22, 1.12, 0] },
+  },
+  {
+    match: /medial head of (left|right) triceps brachii/i,
+    groupKey: 'triceps_brachii', schematicId: 'triceps_brachii',
+    nameZh: '肱三头肌（内侧头）', nameJa: '上腕三頭筋（内側頭）',
+    region: 'shoulder_arm', layer: 'deep',
+    originText: '肱骨背面桡神经沟下方及内外侧肌间隔', insertionText: '尺骨鹰嘴',
+    originBonePatterns: ['humerus'], insertionBonePatterns: ['ulna'],
+    actionsText: '各肘角下持续伸展肘关节', innervation: '桡神经（C7–C8）',
+    studyNote: '内侧头位置较深，仅起于肱骨。', bundleColorHex: MINERAL_PALETTE.yanagi, bundleLabelZh: '内侧头', bundleOrder: 2,
     camera: { position: [0.64, 1.18, -0.58], target: [0.22, 1.12, 0] },
   },
   {
@@ -448,23 +558,30 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     studyNote: '环绕桡骨近端，与肱二头肌分工负责不同肘角下的前臂旋后。',
   },
   {
-    match: /pronator teres|pronator quadratus/i,
-    groupKey: 'pronators',
-    nameZh: '旋前肌（旋前圆肌/方肌）',
-    nameJa: '円回内筋・方形回内筋',
-    region: 'shoulder_arm',
-    layer: 'deep',
-    originText: '肱骨内上髁与尺骨冠突（旋前圆肌）；尺骨远端前内面（旋前方肌）',
-    insertionText: '桡骨外侧面中部与远端前表面',
-    originBonePatterns: ['humerus', 'ulna'],
-    insertionBonePatterns: ['radius'],
-    actionsText: '前臂旋前（掌心转向后/下），旋前圆肌辅助屈肘',
-    innervation: '正中神经（C6–T1）',
-    studyNote: '与肱二头肌/旋后肌互为拮抗肌。',
+    match: /pronator teres/i,
+    groupKey: 'pronators', schematicId: 'pronators',
+    nameZh: '旋前圆肌', nameJa: '円回内筋',
+    region: 'shoulder_arm', layer: 'superficial',
+    originText: '肱骨内上髁及尺骨冠突', insertionText: '桡骨中段外侧面旋前肌粗隆',
+    originBonePatterns: ['humerus', 'ulna'], insertionBonePatterns: ['radius'],
+    actionsText: '前臂旋前并辅助屈肘', innervation: '正中神经（C6–C7）',
+    studyNote: '肱骨头与尺骨头共同汇入止于桡骨的肌腹。',
+  },
+  {
+    match: /pronator quadratus/i,
+    groupKey: 'pronators', schematicId: 'pronators',
+    nameZh: '旋前方肌', nameJa: '方形回内筋',
+    region: 'shoulder_arm', layer: 'deep',
+    originText: '尺骨远端前内面', insertionText: '桡骨远端前外侧面',
+    originBonePatterns: ['ulna'], insertionBonePatterns: ['radius'],
+    actionsText: '前臂旋前并维持远端桡尺骨稳定', innervation: '正中神经骨间前支（C7–C8）',
+    studyNote: '仅连接尺骨与桡骨，不起于肱骨，也不辅助屈肘。',
   },
   {
     match: /rectus abdominis/i,
     groupKey: 'rectus_abdominis',
+    schematicId: 'rectus_abdominis',
+    fmaId: 'FMA15537',
     nameZh: '腹直肌',
     nameJa: '腹直筋',
     region: 'torso_core',
@@ -496,6 +613,8 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /internal oblique/i,
     groupKey: 'internal_oblique',
+    schematicId: 'internal_oblique',
+    fmaId: 'FMA15539',
     nameZh: '腹内斜肌',
     nameJa: '内腹斜筋',
     region: 'torso_core',
@@ -511,6 +630,8 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /transversus abdominis/i,
     groupKey: 'transversus_abdominis',
+    schematicId: 'transversus_abdominis',
+    fmaId: 'FMA15540',
     nameZh: '腹横肌',
     nameJa: '腹横筋',
     region: 'torso_core',
@@ -524,15 +645,16 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     studyNote: '最深层腹壁肌，呼气核心启动时优先收缩稳定腰盆。',
   },
   {
-    match: /iliocostalis|longissimus|spinalis/i,
+    match: /iliocostalis|longissimus|\bspinalis\b/i,
     groupKey: 'erector_spinae',
+    schematicId: 'erector_spinae',
     nameZh: '竖脊肌群（髂肋/最长/棘肌）',
     nameJa: '脊柱起立筋',
     region: 'torso_core',
     layer: 'deep',
     originText: '骶骨背面、髂嵴后部、腰椎与胸椎棘突及横突',
     insertionText: '各段肋骨角、胸颈椎横突/棘突及颞骨乳突',
-    originBonePatterns: ['hip bone', 'lumbar vertebra', 'thoracic vertebra'],
+    originBonePatterns: ['hip bone', 'sacrum', 'lumbar vertebra', 'thoracic vertebra'],
     insertionBonePatterns: ['rib', 'thoracic vertebra', 'cervical vertebra'],
     actionsText: '双侧收缩强力伸展脊柱并抗重力维持直立；单侧收缩同侧侧屈',
     innervation: '脊神经后支',
@@ -542,6 +664,8 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /quadratus lumborum/i,
     groupKey: 'quadratus_lumborum',
+    schematicId: 'quadratus_lumborum',
+    fmaId: 'FMA15542',
     nameZh: '腰方肌',
     nameJa: '腰方形筋',
     region: 'torso_core',
@@ -579,7 +703,7 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     layer: 'deep',
     originText: '髂骨内面髂窝上 2/3 及骶骨翼',
     insertionText: '股骨小转子',
-    originBonePatterns: ['hip bone'],
+    originBonePatterns: ['hip bone', 'sacrum'],
     insertionBonePatterns: ['femur'],
     actionsText: '屈曲髋关节，并在站立时前倾骨盆',
     innervation: '股神经（L2–L3）',
@@ -588,6 +712,7 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /gluteus maximus/i,
     groupKey: 'gluteus_maximus',
+    schematicId: 'gluteus_maximus',
     nameZh: '臀大肌',
     nameJa: '大殿筋',
     region: 'pelvis_hip',
@@ -604,6 +729,7 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /gluteus medius/i,
     groupKey: 'gluteus_medius',
+    schematicId: 'gluteus_medius',
     nameZh: '臀中肌',
     nameJa: '中殿筋',
     region: 'pelvis_hip',
@@ -635,6 +761,7 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   {
     match: /tensor fasciae latae/i,
     groupKey: 'tfl',
+    isTendon: false,
     nameZh: '阔筋膜张肌 (TFL)',
     nameJa: '大腿筋膜張筋',
     region: 'pelvis_hip',
@@ -657,7 +784,7 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     layer: 'deep',
     originText: '骶骨前表面（S2–S4 骶前孔外侧）',
     insertionText: '穿坐骨大孔止于股骨大转子上缘',
-    originBonePatterns: ['hip bone'],
+    originBonePatterns: ['sacrum'],
     insertionBonePatterns: ['femur'],
     actionsText: '伸髋位外旋股骨；屈髋 >60° 时转为外展与辅助内旋',
     innervation: '梨状肌神经（S1–S2）',
@@ -696,7 +823,8 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
   },
   {
     match: /rectus femoris/i,
-    groupKey: 'rectus_femoris',
+    groupKey: 'quadriceps', schematicId: 'quadriceps',
+    bundleColorHex: MINERAL_PALETTE.bengara, bundleLabelZh: '股直肌', bundleOrder: 0,
     nameZh: '股直肌',
     nameJa: '大腿直筋',
     region: 'thigh_knee',
@@ -711,19 +839,31 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     camera: { position: [0.36, 0.72, 0.86], target: [0, 0.66, 0] },
   },
   {
-    match: /vastus lateralis|vastus medialis|vastus intermedius/i,
-    groupKey: 'vastus_group',
-    nameZh: '股外侧/内侧/中间肌',
-    nameJa: '外側・内側・中間広筋',
-    region: 'thigh_knee',
-    layer: 'superficial',
-    originText: '股骨大转子、粗线内外侧唇及股骨干前外侧面',
-    insertionText: '髌骨各缘及经髌韧带止于胫骨粗隆',
-    originBonePatterns: ['femur'],
-    insertionBonePatterns: ['patella', 'tibia'],
-    actionsText: '单关节强力伸展膝关节；股内侧斜肌 (VMO) 负责终末伸膝髌骨内侧轨迹稳定',
-    innervation: '股神经（L2–L4）',
-    studyNote: '与股直肌共同组成股四头肌；股中间肌位于股直肌深面。',
+    match: /^(left|right) vastus lateralis$/i,
+    groupKey: 'quadriceps', schematicId: 'quadriceps',
+    nameZh: '股外侧肌', nameJa: '外側広筋', region: 'thigh_knee', layer: 'superficial',
+    originText: '股骨大转子、臀肌粗隆与粗线外侧唇', insertionText: '髌骨外侧缘，经髌韧带止于胫骨粗隆',
+    originBonePatterns: ['femur'], insertionBonePatterns: ['patella', 'tibia'], actionsText: '强力伸膝并稳定髌骨外侧轨迹',
+    innervation: '股神经（L2–L4）', studyNote: '股四头肌外侧浅层成员。',
+    bundleColorHex: MINERAL_PALETTE.ainezumi, bundleLabelZh: '股外侧肌', bundleOrder: 1,
+  },
+  {
+    match: /^(left|right) vastus medialis$/i,
+    groupKey: 'quadriceps', schematicId: 'quadriceps', useFullNameZh: true,
+    nameZh: '股内侧肌', nameJa: '内側広筋', region: 'thigh_knee', layer: 'superficial',
+    originText: '股骨转子间线、粗线内侧唇与内侧肌间隔', insertionText: '髌骨内侧缘，经髌韧带止于胫骨粗隆',
+    originBonePatterns: ['femur'], insertionBonePatterns: ['patella', 'tibia'], actionsText: '伸膝；下部斜纤维维持终末伸膝时髌骨内侧轨迹',
+    innervation: '股神经（L2–L4）', studyNote: '股四头肌内侧浅层成员。',
+    bundleColorHex: MINERAL_PALETTE.yanagi, bundleLabelZh: '股内侧肌', bundleOrder: 2,
+  },
+  {
+    match: /^(left|right) vastus intermedius$/i,
+    groupKey: 'quadriceps', schematicId: 'quadriceps', useFullNameZh: true,
+    nameZh: '股中间肌', nameJa: '中間広筋', region: 'thigh_knee', layer: 'deep',
+    originText: '股骨干上 2/3 前外侧面', insertionText: '髌骨底，经髌韧带止于胫骨粗隆',
+    originBonePatterns: ['femur'], insertionBonePatterns: ['patella', 'tibia'], actionsText: '强力伸展膝关节',
+    innervation: '股神经（L2–L4）', studyNote: '位于股直肌深面，是股四头肌的深层成员。',
+    bundleColorHex: MINERAL_PALETTE.karecha, bundleLabelZh: '股中间肌', bundleOrder: 3,
   },
   {
     match: /sartorius/i,
@@ -741,50 +881,78 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     studyNote: '人体最长的带状肌肉，斜跨大腿前侧，构成股三角外侧界。',
   },
   {
-    match: /biceps femoris/i,
-    groupKey: 'biceps_femoris',
-    nameZh: '股二头肌',
-    nameJa: '大腿二頭筋',
-    region: 'thigh_knee',
-    layer: 'superficial',
-    originText: '长头：坐骨结节；短头：股骨粗线外侧唇下半',
-    insertionText: '腓骨头外侧面',
-    originBonePatterns: ['hip bone', 'femur'],
-    insertionBonePatterns: ['fibula'],
-    actionsText: '屈曲膝关节并外旋小腿；长头强力伸展髋关节',
-    innervation: '长头：坐骨神经胫神经部；短头：腓总神经部',
-    studyNote: '腘绳肌外侧成员，屈膝时在膝后外侧可触摸到其清晰粗大肌腱。',
+    match: /long head of (left|right) biceps femoris/i,
+    groupKey: 'hamstrings', schematicId: 'hamstrings',
+    nameZh: '股二头肌（长头）', nameJa: '大腿二頭筋（長頭）', region: 'thigh_knee', layer: 'superficial',
+    originText: '坐骨结节', insertionText: '腓骨头外侧面',
+    originBonePatterns: ['hip bone'], insertionBonePatterns: ['fibula'], actionsText: '伸髋、屈膝，并在屈膝位外旋小腿',
+    innervation: '坐骨神经胫神经部（L5–S2）', studyNote: '跨髋与膝的外侧腘绳肌长头。',
+    bundleColorHex: MINERAL_PALETTE.bengara, bundleLabelZh: '股二头肌长头', bundleOrder: 0,
     camera: { position: [0.38, 0.68, -0.84], target: [0, 0.64, 0] },
   },
   {
-    match: /semitendinosus|semimembranosus/i,
-    groupKey: 'medial_hamstrings',
-    nameZh: '半腱肌 / 半膜肌',
-    nameJa: '半腱様筋・半膜様筋',
-    region: 'thigh_knee',
-    layer: 'superficial',
-    originText: '坐骨结节',
-    insertionText: '胫骨近端内侧面（半腱肌入鹅足，半膜肌止于胫骨内侧髁后部）',
-    originBonePatterns: ['hip bone'],
-    insertionBonePatterns: ['tibia'],
-    actionsText: '伸展髋关节、屈曲膝关节并在屈膝位内旋小腿',
-    innervation: '坐骨神经胫神经部（L5–S2）',
-    studyNote: '组成内侧腘绳肌群，与外侧股二头肌平衡控制胫骨旋转。',
+    match: /short head of (left|right) biceps femoris/i,
+    groupKey: 'hamstrings', schematicId: 'hamstrings',
+    nameZh: '股二头肌（短头）', nameJa: '大腿二頭筋（短頭）', region: 'thigh_knee', layer: 'superficial',
+    originText: '股骨粗线外侧唇下半与外侧肌间隔', insertionText: '腓骨头外侧面',
+    originBonePatterns: ['femur'], insertionBonePatterns: ['fibula'], actionsText: '屈膝并在屈膝位外旋小腿，不直接伸髋',
+    innervation: '腓总神经（L5–S2）', studyNote: '短头仅起于股骨，不跨髋关节。',
+    bundleColorHex: MINERAL_PALETTE.karecha, bundleLabelZh: '股二头肌短头', bundleOrder: 1,
+    camera: { position: [0.38, 0.68, -0.84], target: [0, 0.64, 0] },
   },
   {
-    match: /adductor (longus|brevis|magnus|minimus)|gracilis|pectineus/i,
-    groupKey: 'hip_adductors',
-    nameZh: '髋内收肌群（长/短/大内收肌、股薄肌、耻骨肌）',
-    nameJa: '内転筋群',
-    region: 'thigh_knee',
-    layer: 'deep',
-    originText: '耻骨支、坐骨支及坐骨结节',
-    insertionText: '股骨粗线内侧唇、内收肌结节及胫骨鹅足（股薄肌）',
-    originBonePatterns: ['hip bone'],
-    insertionBonePatterns: ['femur', 'tibia'],
-    actionsText: '内收髋关节、稳定步态骨盆；大内收肌后束协同强力伸髋',
-    innervation: '闭孔神经（L2–L4），大内收肌后部含坐骨神经支',
-    studyNote: '内收肌不仅负责夹腿，更是单腿支撑与深蹲底部稳定骨盆的重要肌群。',
+    match: /^(left|right) semitendinosus$/i,
+    groupKey: 'hamstrings', schematicId: 'hamstrings', useFullNameZh: true,
+    nameZh: '半腱肌', nameJa: '半腱様筋', region: 'thigh_knee', layer: 'superficial',
+    originText: '坐骨结节', insertionText: '胫骨近端内侧面（鹅足腱）',
+    originBonePatterns: ['hip bone'], insertionBonePatterns: ['tibia'], actionsText: '伸髋、屈膝并在屈膝位内旋小腿',
+    innervation: '坐骨神经胫神经部（L5–S2）', studyNote: '内侧腘绳肌，以细长远端肌腱为特征。',
+    bundleColorHex: MINERAL_PALETTE.ainezumi, bundleLabelZh: '半腱肌', bundleOrder: 2,
+  },
+  {
+    match: /^(left|right) semimembranosus$/i,
+    groupKey: 'hamstrings', schematicId: 'hamstrings', useFullNameZh: true,
+    nameZh: '半膜肌', nameJa: '半膜様筋', region: 'thigh_knee', layer: 'deep',
+    originText: '坐骨结节', insertionText: '胫骨内侧髁后部',
+    originBonePatterns: ['hip bone'], insertionBonePatterns: ['tibia'], actionsText: '伸髋、屈膝并在屈膝位内旋小腿',
+    innervation: '坐骨神经胫神经部（L5–S2）', studyNote: '内侧腘绳肌，近端肌腱宽而扁平。',
+    bundleColorHex: MINERAL_PALETTE.yanagi, bundleLabelZh: '半膜肌', bundleOrder: 3,
+  },
+  {
+    match: /^(left|right) adductor longus$/i,
+    groupKey: 'hip_adductors', schematicId: 'hip_adductors', nameZh: '长收肌', nameJa: '長内転筋', region: 'thigh_knee', layer: 'superficial',
+    originText: '耻骨体与耻骨上支交界处', insertionText: '股骨粗线内侧唇中 1/3', originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'],
+    actionsText: '内收髋关节并辅助屈髋', innervation: '闭孔神经前支（L2–L4）', studyNote: '内收肌群浅层成员。', bundleColorHex: MINERAL_PALETTE.bengara,
+  },
+  {
+    match: /^(left|right) pectineus$/i,
+    groupKey: 'hip_adductors', schematicId: 'hip_adductors', nameZh: '耻骨肌', nameJa: '恥骨筋', region: 'thigh_knee', layer: 'superficial',
+    originText: '耻骨梳与耻骨上支', insertionText: '股骨小转子至粗线之间的耻骨肌线', originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'],
+    actionsText: '内收并屈曲髋关节', innervation: '股神经（L2–L3），可含闭孔神经支', studyNote: '构成股三角底部的浅层肌。', bundleColorHex: MINERAL_PALETTE.karecha,
+  },
+  {
+    match: /^(left|right) gracilis$/i,
+    groupKey: 'hip_adductors', schematicId: 'hip_adductors', nameZh: '股薄肌', nameJa: '薄筋', region: 'thigh_knee', layer: 'superficial',
+    originText: '耻骨下支与坐骨支交界', insertionText: '胫骨近端内侧面（鹅足腱）', originBonePatterns: ['hip bone'], insertionBonePatterns: ['tibia'],
+    actionsText: '内收髋关节、屈膝并辅助小腿内旋', innervation: '闭孔神经前支（L2–L3）', studyNote: '本组唯一止于胫骨、跨越膝关节的成员。', bundleColorHex: MINERAL_PALETTE.asagi,
+  },
+  {
+    match: /^(left|right) adductor brevis$/i,
+    groupKey: 'hip_adductors', schematicId: 'hip_adductors', nameZh: '短收肌', nameJa: '短内転筋', region: 'thigh_knee', layer: 'deep',
+    originText: '耻骨体与耻骨下支', insertionText: '股骨耻骨肌线与粗线内侧唇近端', originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'],
+    actionsText: '内收并辅助屈曲髋关节', innervation: '闭孔神经（L2–L4）', studyNote: '位于长收肌深面，止于股骨。', bundleColorHex: MINERAL_PALETTE.yanagi,
+  },
+  {
+    match: /^(left|right) adductor magnus$/i,
+    groupKey: 'hip_adductors', schematicId: 'hip_adductors', nameZh: '大收肌', nameJa: '大内転筋', region: 'thigh_knee', layer: 'deep',
+    originText: '耻骨下支、坐骨支与坐骨结节', insertionText: '股骨粗线内侧唇与内收肌结节', originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'],
+    actionsText: '内收髋关节；后部腘绳样肌束强力伸髋', innervation: '闭孔神经与坐骨神经胫神经部（L2–L4）', studyNote: '兼具前侧内收部与后侧伸髋部，均止于股骨。', bundleColorHex: MINERAL_PALETTE.shion,
+  },
+  {
+    match: /^(left|right) adductor minimus$/i,
+    groupKey: 'hip_adductors', schematicId: 'hip_adductors', nameZh: '小收肌', nameJa: '小内転筋', region: 'thigh_knee', layer: 'deep',
+    originText: '耻骨下支与坐骨支', insertionText: '股骨粗线内侧唇近端', originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'],
+    actionsText: '内收并辅助外旋髋关节', innervation: '闭孔神经（L2–L4）', studyNote: '常视为大收肌上部的独立深层分束，止于股骨。', bundleColorHex: MINERAL_PALETTE.tohaku,
   },
   {
     match: /popliteus/i,
@@ -850,23 +1018,211 @@ const CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
     camera: { position: [0.34, 0.34, 0.78], target: [0, 0.28, 0] },
   },
   {
-    match: /fibularis/i,
-    groupKey: 'fibularis',
-    nameZh: '腓骨长/短/第三肌',
-    nameJa: '長・短腓骨筋',
-    region: 'leg_foot',
-    layer: 'superficial',
-    originText: '腓骨头及腓骨外侧面',
-    insertionText: '第 1 跖骨底/内侧楔骨（长肌）及第 5 跖骨粗隆（短肌）',
-    originBonePatterns: ['fibula'],
-    insertionBonePatterns: ['first metatarsal', 'fifth metatarsal'],
-    actionsText: '足外翻与辅助踝跖屈，动态稳定外踝防内翻扭伤',
-    innervation: '腓浅神经（L5–S1）',
-    studyNote: '沿小腿外侧下行绕过外踝后方，与胫骨前肌共同构成足底「马镫悬吊」。',
+    match: /^(left|right) fibularis longus$/i,
+    groupKey: 'fibularis', schematicId: 'fibularis', nameZh: '腓骨长肌', nameJa: '長腓骨筋', region: 'leg_foot', layer: 'superficial',
+    originText: '腓骨头与腓骨干近端外侧面', insertionText: '第 1 跖骨底与内侧楔骨',
+    originBonePatterns: ['fibula'], insertionBonePatterns: ['first metatarsal', 'medial cuneiform'], actionsText: '踝关节跖屈与足外翻，支持足横弓',
+    innervation: '腓浅神经（L5–S1）', studyNote: '肌腱斜跨足底，止于第 1 跖骨与内侧楔骨。',
+  },
+  {
+    match: /^(left|right) fibularis brevis$/i,
+    groupKey: 'fibularis', schematicId: 'fibularis', nameZh: '腓骨短肌', nameJa: '短腓骨筋', region: 'leg_foot', layer: 'deep',
+    originText: '腓骨干远端 2/3 外侧面', insertionText: '第 5 跖骨粗隆',
+    originBonePatterns: ['fibula'], insertionBonePatterns: ['fifth metatarsal'], actionsText: '踝关节跖屈与足外翻',
+    innervation: '腓浅神经（L5–S1）', studyNote: '止于第 5 跖骨粗隆，可稳定足外侧缘。',
+  },
+  {
+    match: /^(left|right) fibularis tertius$/i,
+    groupKey: 'fibularis', schematicId: 'fibularis', nameZh: '第三腓骨肌', nameJa: '第三腓骨筋', region: 'leg_foot', layer: 'superficial',
+    originText: '腓骨远端前面与骨间膜', insertionText: '第 5 跖骨底背面',
+    originBonePatterns: ['fibula'], insertionBonePatterns: ['fifth metatarsal'], actionsText: '踝关节背屈与足外翻',
+    innervation: '腓深神经（L5–S1）', studyNote: '属于小腿前群，执行背屈而非跖屈。',
   },
 ];
 
+const PHYSICAL_BUNDLE_PROFILES: Record<string, Omit<CuratedMuscleProfile, 'match'>> = {
+  'gluteus medius:0': {
+    groupKey: 'gluteus_medius', schematicId: 'gluteus_medius', nameZh: '臀中肌（前束）', nameJa: '中殿筋（前線維）',
+    region: 'pelvis_hip', layer: 'deep', originText: '髂骨外面臀前线附近', insertionText: '股骨大转子前外侧面',
+    originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'], actionsText: '屈髋、髋内旋并辅助外展，单腿站立时稳定骨盆',
+    innervation: '臀上神经（L4–S1）', studyNote: '前束纤维偏前方，参与内旋与屈髋。',
+  },
+  'gluteus medius:1': {
+    groupKey: 'gluteus_medius', schematicId: 'gluteus_medius', nameZh: '臀中肌（中束）', nameJa: '中殿筋（中間線維）',
+    region: 'pelvis_hip', layer: 'deep', originText: '髂骨外面臀前线与臀后线之间中央部', insertionText: '股骨大转子外侧面',
+    originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'], actionsText: '髋关节纯外展及单腿支撑期骨盆水平稳定',
+    innervation: '臀上神经（L4–S1）', studyNote: '中束是外展力臂与冠状面稳盆的主力。',
+  },
+  'gluteus medius:2': {
+    groupKey: 'gluteus_medius', schematicId: 'gluteus_medius', nameZh: '臀中肌（后束）', nameJa: '中殿筋（後線維）',
+    region: 'pelvis_hip', layer: 'deep', originText: '髂骨外面臀后线附近', insertionText: '股骨大转子后外侧面',
+    originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'], actionsText: '髋外旋、辅助伸展与外展，并稳定骨盆',
+    innervation: '臀上神经（L4–S1）', studyNote: '后束纤维偏后方，参与外旋和稳盆。',
+  },
+  'gluteus maximus:0': {
+    groupKey: 'gluteus_maximus', schematicId: 'gluteus_maximus', nameZh: '臀大肌（上束）', nameJa: '大殿筋（上部）',
+    region: 'pelvis_hip', layer: 'superficial', originText: '髂骨臀后线后方、骶骨背面与胸腰筋膜', insertionText: '髂胫束，经髂胫束止于胫骨外侧髁',
+    originBonePatterns: ['hip bone', 'sacrum'], insertionBonePatterns: ['tibia'], actionsText: '髋关节伸展、外旋与外展，经髂胫束稳定膝外侧',
+    innervation: '臀下神经（L5–S2）', studyNote: '上部肌束主要汇入髂胫束。',
+  },
+  'gluteus maximus:1': {
+    groupKey: 'gluteus_maximus', schematicId: 'gluteus_maximus', nameZh: '臀大肌（下束）', nameJa: '大殿筋（下部）',
+    region: 'pelvis_hip', layer: 'superficial', originText: '骶骨与尾骨背面、骶结节韧带', insertionText: '股骨臀肌粗隆',
+    originBonePatterns: ['sacrum', 'coccyx'], insertionBonePatterns: ['femur'], actionsText: '强力伸髋与外旋，尤其用于起立与上坡',
+    innervation: '臀下神经（L5–S2）', studyNote: '下部肌束主要止于股骨臀肌粗隆。',
+  },
+  'latissimus dorsi:0': {
+    groupKey: 'latissimus_dorsi', schematicId: 'latissimus_dorsi', nameZh: '背阔肌（上横部）', nameJa: '広背筋（上部）',
+    region: 'torso_core', layer: 'superficial', originText: '下位胸椎棘突与棘上韧带', insertionText: '肱骨结节间沟底',
+    originBonePatterns: ['thoracic vertebra'], insertionBonePatterns: ['humerus'], actionsText: '肩关节内收、伸展与内旋',
+    innervation: '胸背神经（C6–C8）', studyNote: '上部胸椎段纤维较横向地走向腋后壁。',
+  },
+  'latissimus dorsi:1': {
+    groupKey: 'latissimus_dorsi', schematicId: 'latissimus_dorsi', nameZh: '背阔肌（外侧肋部）', nameJa: '広背筋（肋骨部）',
+    region: 'torso_core', layer: 'superficial', originText: '下 3–4 肋骨外面，与腹外斜肌交错', insertionText: '肱骨结节间沟底',
+    originBonePatterns: ['ninth rib', 'tenth rib', 'eleventh rib', 'twelfth rib'], insertionBonePatterns: ['humerus'], actionsText: '肩关节内收、伸展与内旋',
+    innervation: '胸背神经（C6–C8）', studyNote: '外侧肋部来自下位肋骨的肌性起点。',
+  },
+  'latissimus dorsi:2': {
+    groupKey: 'latissimus_dorsi', schematicId: 'latissimus_dorsi', nameZh: '背阔肌（下胸腰部）', nameJa: '広背筋（胸腰部）',
+    region: 'torso_core', layer: 'superficial', originText: '胸腰筋膜、腰椎棘突及髂嵴后部', insertionText: '肱骨结节间沟底',
+    originBonePatterns: ['thoracic vertebra', 'lumbar vertebra', 'hip bone'], insertionBonePatterns: ['humerus'], actionsText: '肩关节伸展、内收与内旋；固定上肢时牵引躯干',
+    innervation: '胸背神经（C6–C8）', studyNote: '下部胸腰与髂嵴纤维形成广阔的下方起点。',
+  },
+  'serratus anterior:0': {
+    groupKey: 'serratus_anterior', schematicId: 'serratus_anterior', nameZh: '前锯肌（上段）', nameJa: '前鋸筋（上部）',
+    region: 'torso_core', layer: 'superficial', originText: '第 1–2 肋骨外侧面', insertionText: '肩胛骨内侧缘上角附近前表面',
+    originBonePatterns: ['first rib', 'second rib'], insertionBonePatterns: ['scapula'], actionsText: '前引并稳定肩胛骨，辅助肩胛上回旋',
+    innervation: '胸长神经（C5–C7）', studyNote: '上段锯齿对应上位肋骨。',
+  },
+  'serratus anterior:1': {
+    groupKey: 'serratus_anterior', schematicId: 'serratus_anterior', nameZh: '前锯肌（中段）', nameJa: '前鋸筋（中部）',
+    region: 'torso_core', layer: 'superficial', originText: '第 3–5 肋骨外侧面', insertionText: '肩胛骨内侧缘前表面',
+    originBonePatterns: ['third rib', 'fourth rib', 'fifth rib'], insertionBonePatterns: ['scapula'], actionsText: '前引肩胛并使其紧贴胸壁',
+    innervation: '胸长神经（C5–C7）', studyNote: '中段维持肩胛内侧缘与胸壁贴合。',
+  },
+  'serratus anterior:2': {
+    groupKey: 'serratus_anterior', schematicId: 'serratus_anterior', nameZh: '前锯肌（下段）', nameJa: '前鋸筋（下部）',
+    region: 'torso_core', layer: 'superficial', originText: '第 6–9 肋骨外侧面', insertionText: '肩胛骨下角前表面',
+    originBonePatterns: ['sixth rib', 'seventh rib', 'eighth rib', 'ninth rib'], insertionBonePatterns: ['scapula'], actionsText: '牵引肩胛下角向前外侧，是肩胛上回旋主力',
+    innervation: '胸长神经（C5–C7）', studyNote: '下段汇聚至肩胛下角，构成上回旋力偶的重要部分。',
+  },
+};
+
+function getPhysicalBundleProfile(meshName: string): CuratedMuscleProfile | null {
+  for (const side of ['left', 'right'] as const) {
+    for (const muscle of ['gluteus medius', 'gluteus maximus', 'latissimus dorsi', 'serratus anterior']) {
+      const definition = getPhysicalSplitDefinitions(`${side} ${muscle}`).find((item) => item.meshName === meshName);
+      if (!definition) continue;
+      const base = PHYSICAL_BUNDLE_PROFILES[`${muscle}:${definition.bundleOrder}`];
+      return {
+        ...base,
+        match: new RegExp(`^${meshName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+        bundleColorHex: definition.colorHex,
+        bundleLabelZh: definition.bundleLabelZh,
+        bundleOrder: definition.bundleOrder,
+      };
+    }
+  }
+  return null;
+}
+
+const ADDITIONAL_CURATED_MUSCLE_PROFILES: CuratedMuscleProfile[] = [
+  {
+    match: /\bmultifidus\b/i, groupKey: 'multifidus', schematicId: 'erector_spinae', fmaId: 'FMA22828',
+    nameZh: '多裂肌', nameJa: '多裂筋', region: 'torso_core', layer: 'deep',
+    originText: '骶骨背面、髂嵴后部及腰椎至颈椎乳突/关节突', insertionText: '上方跨越 2–4 个节段的椎骨棘突',
+    originBonePatterns: ['sacrum', 'hip bone', 'lumbar vertebra', 'thoracic vertebra'], insertionBonePatterns: ['cervical vertebra', 'thoracic vertebra', 'lumbar vertebra'],
+    actionsText: '节段性伸展、抗旋转并稳定脊柱', innervation: '相应节段脊神经后支内侧支', studyNote: '深层节段稳定肌，不归入棘肌匹配。',
+  },
+  {
+    match: /\bsemispinalis\b/i, groupKey: 'semispinalis', schematicId: 'erector_spinae',
+    nameZh: '半棘肌', nameJa: '半棘筋', region: 'torso_core', layer: 'deep',
+    originText: '下位颈椎与胸椎横突', insertionText: '上位胸椎、颈椎棘突及枕骨',
+    originBonePatterns: ['thoracic vertebra', 'cervical vertebra'], insertionBonePatterns: ['thoracic vertebra', 'cervical vertebra', 'occipital bone'],
+    actionsText: '伸展头颈与胸段脊柱，并向对侧旋转', innervation: '颈胸脊神经后支', studyNote: '头、颈、胸半棘肌独立展示，不与棘肌混同。',
+  },
+  {
+    match: /\bgemellus superior\b/i, groupKey: 'gemellus_superior', schematicId: 'hip_deep_rotators',
+    nameZh: '上孖肌', nameJa: '上双子筋', region: 'pelvis_hip', layer: 'deep',
+    originText: '坐骨棘', insertionText: '股骨大转子内侧面', originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'],
+    actionsText: '外旋髋关节并在屈髋位辅助外展', innervation: '闭孔内肌神经（L5–S2）', studyNote: '闭孔内肌腱上方的深层外旋肌。',
+  },
+  {
+    match: /\bgemellus inferior\b/i, groupKey: 'gemellus_inferior', schematicId: 'hip_deep_rotators',
+    nameZh: '下孖肌', nameJa: '下双子筋', region: 'pelvis_hip', layer: 'deep',
+    originText: '坐骨结节上部', insertionText: '股骨大转子内侧面', originBonePatterns: ['hip bone'], insertionBonePatterns: ['femur'],
+    actionsText: '外旋髋关节并在屈髋位辅助外展', innervation: '股方肌神经（L4–S1）', studyNote: '闭孔内肌腱下方的深层外旋肌。',
+  },
+  {
+    match: /\btibialis posterior\b/i, groupKey: 'tibialis_posterior', schematicId: 'calf_arch',
+    nameZh: '胫骨后肌', nameJa: '後脛骨筋', region: 'leg_foot', layer: 'deep',
+    originText: '胫骨与腓骨后面及骨间膜', insertionText: '舟骨粗隆、楔骨及跖骨底',
+    originBonePatterns: ['tibia', 'fibula'], insertionBonePatterns: ['navicular', 'cuneiform', 'metatarsal'], actionsText: '足内翻、辅助跖屈并动态支持内侧纵弓',
+    innervation: '胫神经（L4–L5）', studyNote: '深层足弓支撑肌。',
+  },
+  {
+    match: /\blongus colli\b/i, groupKey: 'longus_colli', schematicId: 'deep_neck_flexors',
+    nameZh: '颈长肌', nameJa: '頸長筋', region: 'head_neck', layer: 'deep',
+    originText: 'C5–T3 椎体及 C3–C5 横突', insertionText: '寰椎前结节、C2–C4 椎体及 C5–C6 横突',
+    originBonePatterns: ['cervical vertebra', 'thoracic vertebra'], insertionBonePatterns: ['atlas', 'cervical vertebra'], actionsText: '屈颈并辅助同侧侧屈与旋转',
+    innervation: 'C2–C6 脊神经前支', studyNote: '包含垂直、上斜与下斜部的深层颈屈肌。',
+  },
+  {
+    match: /\blongus capitis\b/i, groupKey: 'longus_capitis', schematicId: 'deep_neck_flexors',
+    nameZh: '头长肌', nameJa: '頭長筋', region: 'head_neck', layer: 'deep',
+    originText: 'C3–C6 横突前结节', insertionText: '枕骨基底下面', originBonePatterns: ['cervical vertebra'], insertionBonePatterns: ['occipital bone'],
+    actionsText: '屈曲头部与上颈段', innervation: 'C1–C3 脊神经前支', studyNote: '位于颈椎前方的深层头屈肌。',
+  },
+  {
+    match: /\bcoracobrachialis\b/i, groupKey: 'coracobrachialis', schematicId: 'coracobrachialis',
+    nameZh: '喙肱肌', nameJa: '烏口腕筋', region: 'shoulder_arm', layer: 'deep',
+    originText: '肩胛骨喙突', insertionText: '肱骨干中段内侧面', originBonePatterns: ['scapula'], insertionBonePatterns: ['humerus'],
+    actionsText: '肩关节屈曲与内收', innervation: '肌皮神经（C5–C7）', studyNote: '与肱二头肌短头共同起于喙突。',
+  },
+  {
+    match: /\banconeus\b/i, groupKey: 'anconeus', schematicId: 'anconeus',
+    nameZh: '肘肌', nameJa: '肘筋', region: 'shoulder_arm', layer: 'superficial',
+    originText: '肱骨外上髁', insertionText: '尺骨鹰嘴外侧面与尺骨近端', originBonePatterns: ['humerus'], insertionBonePatterns: ['ulna'],
+    actionsText: '辅助伸肘并稳定肘关节', innervation: '桡神经（C7–T1）', studyNote: '肘后外侧的小型三角形肌。',
+  },
+  {
+    match: /^diaphragm$/i, groupKey: 'diaphragm', schematicId: 'diaphragm',
+    nameZh: '膈肌', nameJa: '横隔膜', region: 'torso_core', layer: 'deep',
+    originText: '剑突、下六肋与上腰椎膈脚', insertionText: '膈肌中心腱', originBonePatterns: ['xiphoid process', 'rib', 'lumbar vertebra'], insertionBonePatterns: [],
+    actionsText: '吸气时中心腱下降，增加胸腔容积', innervation: '膈神经（C3–C5）', studyNote: '主要吸气肌。',
+  },
+  {
+    match: /\bcalcaneal tendon\b/i, groupKey: 'calcaneal_tendon', schematicId: 'calf_arch',
+    nameZh: '跟腱', nameJa: 'アキレス腱', region: 'leg_foot', layer: 'superficial',
+    originText: '腓肠肌与比目鱼肌远端肌腱汇合', insertionText: '跟骨结节后表面', originBonePatterns: [], insertionBonePatterns: ['calcaneus'],
+    actionsText: '传递小腿三头肌跖屈力量', innervation: '肌腱本体感受由胫神经相关分支传递', studyNote: '人体最粗大的肌腱。',
+  },
+  {
+    match: /\biliotibial tract\b/i, groupKey: 'iliotibial_tract', schematicId: 'iliotibial_tract', fmaId: 'FMA51048',
+    nameZh: '髂胫束', nameJa: '腸脛靱帯', region: 'thigh_knee', layer: 'superficial',
+    originText: '髂嵴与阔筋膜，接受臀大肌及阔筋膜张肌纤维', insertionText: '胫骨外侧髁 Gerdy 结节', originBonePatterns: ['hip bone'], insertionBonePatterns: ['tibia'],
+    actionsText: '传递髋外展肌张力并稳定膝外侧', innervation: '筋膜本体感觉神经支配', studyNote: '大腿外侧增厚的筋膜带，并非独立肌腹。',
+  },
+  {
+    match: /\bmedial pterygoid\b/i, groupKey: 'medial_pterygoid', schematicId: 'mastication', fmaId: 'FMA49047',
+    nameZh: '翼内肌', nameJa: '内側翼突筋', region: 'head_neck', layer: 'deep',
+    originText: '蝶骨翼突内侧板与上颌结节', insertionText: '下颌支内面及下颌角', originBonePatterns: ['sphenoid', 'maxilla'], insertionBonePatterns: ['mandible'],
+    actionsText: '上提下颌并辅助前伸与侧向运动', innervation: '三叉神经下颌支（CN V3）', studyNote: '与咬肌共同形成下颌悬吊。',
+  },
+  {
+    match: /\blateral pterygoid\b/i, groupKey: 'lateral_pterygoid', schematicId: 'mastication', fmaId: 'FMA49048',
+    nameZh: '翼外肌', nameJa: '外側翼突筋', region: 'head_neck', layer: 'deep',
+    originText: '蝶骨大翼与翼突外侧板', insertionText: '下颌颈、颞下颌关节囊与关节盘', originBonePatterns: ['sphenoid'], insertionBonePatterns: ['mandible'],
+    actionsText: '双侧前伸下颌，单侧侧向运动并辅助张口', innervation: '三叉神经下颌支（CN V3）', studyNote: '上、下头共同控制下颌与关节盘。',
+  },
+];
+
+CURATED_MUSCLE_PROFILES.push(...ADDITIONAL_CURATED_MUSCLE_PROFILES);
+
 const BONE_ZH_RULES: Array<[RegExp, string, string, RegionId]> = [
+  [/^sacrum$/i, '骶骨', '仙骨', 'pelvis_hip'],
+  [/^coccyx$/i, '尾骨', '尾骨', 'pelvis_hip'],
   [/^atlas$/i, '寰椎 (C1)', '環椎 (C1)', 'head_neck'],
   [/^axis$/i, '枢椎 (C2)', '軸椎 (C2)', 'head_neck'],
   [/cervical vertebra/i, '颈椎', '頸椎', 'head_neck'],
@@ -967,6 +1323,19 @@ function sidePrefixJa(side: SideCode): string {
 
 function partSuffixZh(name: string): string {
   const n = name.toLowerCase();
+  if (/semispinalis capitis/.test(n)) return '（头半棘肌）';
+  if (/semispinalis cervicis/.test(n)) return '（颈半棘肌）';
+  if (/semispinalis thoracis/.test(n)) return '（胸半棘肌）';
+  if (/multifidus cervicis/.test(n)) return '（颈部）';
+  if (/multifidus thoracis/.test(n)) return '（胸部）';
+  if (/multifidus lumborum/.test(n)) return '（腰部）';
+  if (/superior head of lateral pterygoid/.test(n)) return '（上头）';
+  if (/inferior head of lateral pterygoid/.test(n)) return '（下头）';
+  if (/vertical intermediate part.*longus colli/.test(n)) return '（垂直部）';
+  if (/superior oblique part.*longus colli/.test(n)) return '（上斜部）';
+  if (/inferior oblique part.*longus colli/.test(n)) return '（下斜部）';
+  if (/humeral head.*pronator teres/.test(n)) return '（肱骨头）';
+  if (/ulnar head.*pronator teres/.test(n)) return '（尺骨头）';
   if (n.includes('clavicular part')) return '（锁骨部）';
   if (n.includes('sternocostal part')) return '（胸肋部）';
   if (n.includes('abdominal part')) return '（腹部）';
@@ -1008,7 +1377,7 @@ function partSuffixZh(name: string): string {
   if (n.includes('pronator quadratus')) return '（旋前方肌）';
   if (n.includes('iliocostalis')) return '（髂肋肌）';
   if (n.includes('longissimus')) return '（最长肌）';
-  if (n.includes('spinalis')) return '（棘肌）';
+  if (/\bspinalis\b/.test(n)) return '（棘肌）';
   return '';
 }
 
@@ -1082,40 +1451,65 @@ function ordinalZh(name: string): string {
   return '';
 }
 
+function buildMuscleRecord(
+  raw: RawMuscleJson,
+  meshName: string,
+  curated: CuratedMuscleProfile,
+  partitionSourceMesh?: string,
+): StructureRecord {
+  const side = detectSide(meshName);
+  const suffix = partSuffixZh(meshName);
+  const baseZh = curated.nameZh.split('（')[0].split(' / ')[0];
+  const fmaId = raw.fmaId || curated.fmaId || '';
+  return {
+    meshName,
+    kind: 'muscle',
+    conceptId: fmaId || `bp3d:${raw.bpId || meshName}`,
+    fmaId,
+    bpId: raw.bpId || '',
+    isTendon: curated.isTendon ?? Boolean(raw.isTendon),
+    side,
+    region: curated.region,
+    layer: meshName.toLowerCase().includes('deep part') ? 'deep' : curated.layer,
+    nameZh: `${sidePrefixZh(side)}${curated.useFullNameZh ? curated.nameZh : `${baseZh}${suffix}`}`,
+    nameEn: meshName,
+    nameJa: `${sidePrefixJa(side)}${curated.nameJa}`,
+    groupKey: curated.groupKey,
+    curated: true,
+    originText: curated.originText,
+    insertionText: curated.insertionText,
+    originBonePatterns: curated.originBonePatterns,
+    insertionBonePatterns: curated.insertionBonePatterns,
+    actionsText: curated.actionsText,
+    innervation: curated.innervation,
+    studyNote: curated.studyNote,
+    bundleColorHex: curated.bundleColorHex,
+    bundleLabelZh: curated.bundleLabelZh,
+    bundleOrder: curated.bundleOrder,
+    partitionSourceMesh,
+    schematicId: curated.schematicId,
+    camera: curated.camera,
+  };
+}
+
 function buildCatalog(): StructureRecord[] {
   const records: StructureRecord[] = [];
 
   for (const m of rawMuscles as RawMuscleJson[]) {
-    const side = detectSide(m.name);
+    if (isDuplicateMeshName(m.name)) continue;
+    const splits = getPhysicalSplitDefinitions(m.name);
+    if (splits.length > 0) {
+      for (const split of splits) {
+        const curated = getPhysicalBundleProfile(split.meshName);
+        if (curated) records.push(buildMuscleRecord(m, split.meshName, curated, m.name));
+      }
+      continue;
+    }
     const curated = CURATED_MUSCLE_PROFILES.find((p) => p.match.test(m.name));
     if (curated) {
-      const suffix = partSuffixZh(m.name);
-      const baseZh = curated.nameZh.split('（')[0].split(' / ')[0];
-      records.push({
-        meshName: m.name,
-        kind: 'muscle',
-        conceptId: m.fmaId || `bp3d:${m.bpId || m.name}`,
-        fmaId: m.fmaId || '',
-        bpId: m.bpId || '',
-        isTendon: Boolean(m.isTendon),
-        side,
-        region: curated.region,
-        layer: m.name.toLowerCase().includes('deep part') ? 'deep' : curated.layer,
-        nameZh: `${sidePrefixZh(side)}${baseZh}${suffix}`,
-        nameEn: m.name,
-        nameJa: `${sidePrefixJa(side)}${curated.nameJa}`,
-        groupKey: curated.groupKey,
-        curated: true,
-        originText: curated.originText,
-        insertionText: curated.insertionText,
-        originBonePatterns: curated.originBonePatterns,
-        insertionBonePatterns: curated.insertionBonePatterns,
-        actionsText: curated.actionsText,
-        innervation: curated.innervation,
-        studyNote: curated.studyNote,
-        camera: curated.camera,
-      });
+      records.push(buildMuscleRecord(m, m.name, curated));
     } else {
+      const side = detectSide(m.name);
       const region = classifyFallbackMuscleRegion(m.name);
       records.push({
         meshName: m.name,
@@ -1137,6 +1531,7 @@ function buildCatalog(): StructureRecord[] {
   }
 
   for (const b of rawBones as RawBoneJson[]) {
+    if (isDuplicateMeshName(b.name)) continue;
     const side = detectSide(b.name);
     const ord = ordinalZh(b.name);
     let nameZh = `${sidePrefixZh(side)}${b.name}`;
@@ -1192,6 +1587,33 @@ const CANONICAL_BY_NORMALIZED: Map<string, string> = new Map(
   ANATOMY_CATALOG.map((item) => [normalizeMeshLookupKey(item.meshName), item.meshName]),
 );
 
+function getSourceRecord(meshName: string): StructureRecord {
+  const direct = CATALOG_BY_MESH.get(meshName);
+  if (direct) return direct;
+  const splits = getPhysicalSplitDefinitions(meshName);
+  const firstBundle = splits.find((split) => CATALOG_BY_MESH.has(split.meshName));
+  return CATALOG_BY_MESH.get(firstBundle?.meshName ?? '') ?? {
+    meshName,
+    kind: 'muscle',
+    conceptId: `mesh:${meshName}`,
+    fmaId: '',
+    bpId: '',
+    isTendon: false,
+    side: detectSide(meshName),
+    region: 'torso_core',
+    layer: 'superficial',
+    nameZh: meshName,
+    nameEn: meshName,
+    nameJa: meshName,
+    groupKey: meshName,
+    curated: false,
+  };
+}
+
+function getMuscleRecord(muscle: StructureRecord): StructureRecord {
+  return muscle.curated ? muscle : getSourceRecord(muscle.meshName);
+}
+
 /** Resolve Three.js GLTFLoader sanitized node names (spaces -> underscores, etc.) back to canonical catalog meshName */
 export function resolveCanonicalMeshName(rawName: string): string {
   if (CATALOG_BY_MESH.has(rawName)) return rawName;
@@ -1205,6 +1627,8 @@ export function resolveCanonicalMeshName(rawName: string): string {
   if (byNorm) return byNorm;
   const byNormStripped = CANONICAL_BY_NORMALIZED.get(normalizeMeshLookupKey(strippedSuffix));
   if (byNormStripped) return byNormStripped;
+  const firstBundle = getPhysicalSplitDefinitions(spaced)[0];
+  if (firstBundle && CATALOG_BY_MESH.has(firstBundle.meshName)) return firstBundle.meshName;
   return spaced;
 }
 
@@ -1217,14 +1641,22 @@ export function getStructure(meshName: string | null): StructureRecord | null {
 }
 
 export function getMirrorMeshName(meshName: string): string | null {
-  let candidate: string | null = null;
-  if (/\bleft\b/i.test(meshName)) {
-    candidate = meshName.replace(/\bleft\b/i, 'right');
-  } else if (/\bright\b/i.test(meshName)) {
-    candidate = meshName.replace(/\bright\b/i, 'left');
-  }
-  if (candidate && CATALOG_BY_MESH.has(candidate)) {
+  const record = CATALOG_BY_MESH.get(meshName);
+  const partitionSourceMesh = record?.partitionSourceMesh;  const side = record?.side ?? detectSide(meshName);
+  const candidate = partitionSourceMesh && side !== 'midline'
+    ? partitionSourceMesh.replace(/\b(left|right)\b/i, side === 'left' ? 'right' : 'left')
+    : null;
+  if (candidate && getPhysicalSplitDefinitions(candidate).some((split) => CATALOG_BY_MESH.has(split.meshName))) {
     return candidate;
+  }
+  let mirroredCandidate: string | null = null;
+  if (/\bleft\b/i.test(meshName)) {
+    mirroredCandidate = meshName.replace(/\bleft\b/i, 'right');
+  } else if (/\bright\b/i.test(meshName)) {
+    mirroredCandidate = meshName.replace(/\bright\b/i, 'left');
+  }
+  if (mirroredCandidate && CATALOG_BY_MESH.has(mirroredCandidate)) {
+    return mirroredCandidate;
   }
   return null;
 }
@@ -1255,22 +1687,50 @@ export function matchMeshesByPatterns(
   return Array.from(out);
 }
 
+function sortAttachmentBones(bones: string[], side: SideCode): string[] {
+  const rank = (bone: string): number => {
+    const boneSide = detectSide(bone);
+    if (side !== 'midline' && boneSide === side) return 0;
+    if (boneSide === 'midline') return 1;
+    return 2;
+  };
+  return [...bones].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
 export function getAttachmentBonesForMuscle(
   muscle: StructureRecord,
   bilateral: boolean,
 ): { originBones: string[]; insertionBones: string[] } {
   const sideFilter = bilateral ? undefined : muscle.side;
+  const curated = getMuscleRecord(muscle);
   const originBones = matchMeshesByPatterns(
-    muscle.originBonePatterns ?? [],
+    curated.originBonePatterns ?? [],
     'bone',
     sideFilter,
   );
   const insertionBones = matchMeshesByPatterns(
-    muscle.insertionBonePatterns ?? [],
+    curated.insertionBonePatterns ?? [],
     'bone',
     sideFilter,
   );
-  return { originBones, insertionBones };
+  return {
+    originBones: sortAttachmentBones(originBones, muscle.side),
+    insertionBones: sortAttachmentBones(insertionBones, muscle.side),
+  };
+}
+
+export function getPrimarySideAttachmentBones(
+  muscle: StructureRecord,
+): { originBones: string[]; insertionBones: string[] } {
+  const onlyPrimarySide = (bones: string[]): string[] => bones.filter((bone) => {
+    const boneSide = detectSide(bone);
+    return boneSide === 'midline' || boneSide === muscle.side;
+  });
+  const attachments = getAttachmentBonesForMuscle(muscle, false);
+  return {
+    originBones: onlyPrimarySide(attachments.originBones),
+    insertionBones: onlyPrimarySide(attachments.insertionBones),
+  };
 }
 
 export function getAttachedMusclesForBone(bone: StructureRecord): StructureRecord[] {
