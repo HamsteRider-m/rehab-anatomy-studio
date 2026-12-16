@@ -1,54 +1,153 @@
-/* AnatoBase Local Design System Tokens
- * Clean-room editorial studio theme inspired by AnatoBase's 3-layer color philosophy:
- * Neutral Gray Base + Point Color (#bb5d5d) + Sub-Point Color (#5d7dbb)
+/* Rehab Anatomy Studio — Plan A · Japanese Anatomy Monograph Edition
+ * Washi paper ground, sumi ink rules, mineral woodblock pigments, zero-radius print craft.
  */
+
 :root {
-  /* Core AnatoBase 3-Layer Semantic Palette */
-  --ab-primary: #bb5d5d;
-  --ab-primary-hover: #a04d4d;
-  --ab-primary-soft: rgba(187, 93, 93, 0.11);
-  --ab-primary-border: rgba(187, 93, 93, 0.32);
+  /* ===== Surfaces (Washi & Woodblock Paper) ===== */
+  --ras-surface-canvas: #f8f3e8;
+  --ras-surface-sidebar: #f1eadd;
+  --ras-surface-inset: #f8f3e8;
+  --ras-surface-bar: #faf9f6;
+  --ras-surface-tendon: #f2ece0;
 
-  --ab-accent: #5d7dbb;
-  --ab-accent-hover: #4967a3;
-  --ab-accent-soft: rgba(93, 125, 187, 0.11);
-  --ab-accent-border: rgba(93, 125, 187, 0.32);
+  /* ===== Ink & Rules (Sumi & Hairlines) ===== */
+  --ras-ink-primary: #1f1c19;
+  --ras-ink-body: #231f1b;
+  --ras-ink-secondary: #5c554c;
+  --ras-ink-muted: #766d62;
 
-  --ab-warning: #c9a55d;
-  --ab-warning-soft: rgba(201, 165, 93, 0.14);
-  --ab-success: #5d9b6d;
-  --ab-success-soft: rgba(93, 155, 109, 0.13);
+  --ras-rule-hairline: #d5cbb9;
+  --ras-rule-subtle: #e2dacb;
+  --ras-rule-accent: #9b8c78;
 
-  /* Editorial Studio Neutral Scale */
-  --ab-ink: #2d2a29;
-  --ab-ink-light: #6b6562;
-  --ab-ink-muted: #98918d;
+  /* ===== Osteology (Bone & Cartilage) ===== */
+  --ras-bone-lit: #e3ddd1;
+  --ras-bone-shade: #d4ccc0;
+  --ras-bone-cartilage: #dad2c5;
+  --ras-bone-stroke: #8a8074;
 
-  --ab-canvas: #f4f1ee;
-  --ab-bg: #ffffff;
-  --ab-bg-subtle: #faf8f6;
-  --ab-bg-hover: #f0eeed;
-  --ab-bg-active: #ebe6e3;
+  /* ===== 8 Mineral Pigments (Fill / Back-Fold / Light-Tendon) ===== */
+  --ras-pigment-bengara: #c26f61;
+  --ras-pigment-bengara-back: #a25548;
+  --ras-pigment-bengara-light: #dfb0a7;
 
-  --ab-border: #e8e2df;
-  --ab-border-light: #f0ebe8;
+  --ras-pigment-ainezumi: #6b849e;
+  --ras-pigment-ainezumi-back: #516982;
+  --ras-pigment-ainezumi-light: #b0c1d3;
 
-  /* Typography */
-  --ab-font-sans: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
-  --ab-font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
+  --ras-pigment-yanagi: #76937a;
+  --ras-pigment-yanagi-back: #5b775f;
+  --ras-pigment-yanagi-light: #b4c8b7;
 
-  /* Geometry & Elevation */
-  --ab-radius-sm: 6px;
-  --ab-radius: 8px;
-  --ab-radius-lg: 12px;
-  --ab-radius-pill: 9999px;
+  --ras-pigment-karecha: #b89362;
+  --ras-pigment-karecha-back: #967447;
+  --ras-pigment-karecha-light: #dbc3a2;
 
-  --ab-shadow-sm: 0 2px 8px rgba(45, 42, 41, 0.06);
-  --ab-shadow-md: 0 6px 20px rgba(45, 42, 41, 0.08);
-  --ab-shadow-lg: 0 12px 32px rgba(45, 42, 41, 0.12);
+  --ras-pigment-shion: #8b7a96;
+  --ras-pigment-shion-back: #6d5d78;
+  --ras-pigment-shion-light: #c3b7cb;
 
-  /* Layout Dimensions */
-  --ab-header-h: 50px;
-  --ab-sidebar-w: 278px;
-  --ab-inspector-w: 344px;
+  --ras-pigment-tohaku: #b87a72;
+  --ras-pigment-tohaku-back: #975e56;
+  --ras-pigment-tohaku-light: #dcb7b2;
+
+  --ras-pigment-asagi: #6c9292;
+  --ras-pigment-asagi-back: #517474;
+  --ras-pigment-asagi-light: #afc8c8;
+
+  --ras-pigment-choji: #9c836b;
+  --ras-pigment-choji-back: #7d6651;
+  --ras-pigment-choji-light: #cbbba9;
+
+  /* ===== Typography (Monograph 3-Tier Scale) ===== */
+  --ras-font-serif: 'Noto Serif SC', 'Songti SC', Georgia, 'Times New Roman', serif;
+  --ras-font-sans: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, sans-serif;
+  --ras-font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, SFMono-Regular, monospace;
+
+  --ras-text-display: 28px;
+  --ras-text-title: 20px;
+  --ras-text-body: 14px;
+  --ras-text-caption: 12.5px;
+
+  --ras-leading-display: 1.22;
+  --ras-leading-title: 1.32;
+  --ras-leading-body: 1.65;
+  --ras-leading-caption: 1.5;
+
+  /* ===== Print Geometry & Elevation ===== */
+  --ras-radius-none: 0px;
+  --ras-radius: 0px;
+  --ras-shadow-none: none;
+  --ras-shadow: none;
+
+  /* ===== Motion ===== */
+  --ras-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ras-duration-fast: 160ms;
+  --ras-duration-base: 200ms;
+  --ras-transition-fast: 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  --ras-transition-base: 200ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* ===== Layout Dimensions ===== */
+  --ras-header-h: 50px;
+  --ras-sidebar-w: 278px;
+  --ras-inspector-w: 344px;
+
+  /* ===== Legacy --ab-* Compatibility Aliases ===== */
+  --ab-bg: var(--ras-surface-bar);
+  --ab-panel: var(--ras-surface-sidebar);
+  --ab-canvas: var(--ras-surface-canvas);
+  --ab-bg-subtle: var(--ras-surface-inset);
+  --ab-bg-hover: var(--ras-surface-tendon);
+  --ab-bg-active: var(--ras-bone-lit);
+
+  --ab-ink: var(--ras-ink-primary);
+  --ab-ink-light: var(--ras-ink-secondary);
+  --ab-ink-muted: var(--ras-ink-muted);
+
+  --ab-line: var(--ras-rule-hairline);
+  --ab-border: var(--ras-rule-hairline);
+  --ab-border-light: var(--ras-rule-subtle);
+
+  --ab-point: var(--ras-pigment-bengara);
+  --ab-primary: var(--ras-pigment-bengara);
+  --ab-primary-hover: var(--ras-pigment-bengara-back);
+  --ab-primary-soft: rgba(194, 111, 97, 0.12);
+  --ab-primary-border: rgba(194, 111, 97, 0.36);
+
+  --ab-sub: var(--ras-pigment-ainezumi);
+  --ab-accent: var(--ras-pigment-ainezumi);
+  --ab-accent-hover: var(--ras-pigment-ainezumi-back);
+  --ab-accent-soft: rgba(107, 132, 158, 0.12);
+  --ab-accent-border: rgba(107, 132, 158, 0.36);
+
+  --ab-warning: var(--ras-pigment-karecha);
+  --ab-warning-soft: rgba(184, 147, 98, 0.14);
+  --ab-success: var(--ras-pigment-yanagi);
+  --ab-success-soft: rgba(118, 147, 122, 0.14);
+
+  --ab-font-sans: var(--ras-font-sans);
+  --ab-font-serif: var(--ras-font-serif);
+  --ab-font-mono: var(--ras-font-mono);
+
+  --ab-radius-sm: var(--ras-radius-none);
+  --ab-radius: var(--ras-radius-none);
+  --ab-radius-lg: var(--ras-radius-none);
+  --ab-radius-pill: var(--ras-radius-none);
+
+  --ab-shadow-sm: var(--ras-shadow-none);
+  --ab-shadow-md: var(--ras-shadow-none);
+  --ab-shadow-lg: var(--ras-shadow-none);
+
+  --ab-header-h: var(--ras-header-h);
+  --ab-sidebar-w: var(--ras-sidebar-w);
+  --ab-inspector-w: var(--ras-inspector-w);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ras-duration-fast: 0.01ms;
+    --ras-duration-base: 0.01ms;
+    --ras-transition-fast: none;
+    --ras-transition-base: none;
+  }
 }
