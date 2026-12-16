@@ -4,6 +4,14 @@ All notable changes to **Rehab Anatomy Studio** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses Semantic Versioning.
 
+## [0.4.0] - 2026-12-17
+
+### Changed
+- **Sculpted Z-Anatomy Base Replacement (CC BY-SA 4.0)**: Replaced the rough CT-reconstructed BodyParts3D meshes with artist-sculpted **Z-Anatomy** meshes exported reproducibly via `scripts/export-zanatomy-glb.py` (Blender 4.2 LTS): `public/models/anatomy.glb` (493 sculpted muscles, tendons & aponeuroses), `public/models/skeleton.glb` (275 sculpted bones & costal cartilages), and `public/models/sacrum_coccyx.glb` (`sacrum` + `coccyx`).
+- **Baked Real Sculpted Tendon & 3D Cavity AO Pipeline (`COLOR_0`)**: Every exported mesh embeds per-vertex `COLOR_0.r` (artist-sculpted tendon/aponeurosis/costal-cartilage mask, including real 3D `rectus abdominis` tendinous intersections and curved `external oblique` anterior aponeurosis) and `COLOR_0.g` (real 3D sculpted crevice/fiber cavity ambient occlusion).
+- **Volumetric Matte Écorché Lighting & Shader Rebuild**: Replaced flat 2-step toon shading and legacy millimeter-scale CT workarounds with matte `MeshStandardMaterial` (`roughness: 0.92`, zero specular glare) under a 3-point studio medical-atlas lighting rig (warm key, cool fill, warm rim), preserving genuine 3D muscle belly volume and sculpted relief across both active mineral highlights and dimmed plaster-ivory context structures.
+- **Unobstructed Deep-Layer Anatomical Focus**: Added real 3D `linea alba` support and automatic retraction of overlying `gluteus maximus` / `tensor fasciae latae` / `iliotibial tract` when inspecting `gluteus medius` or `gluteus minimus`, revealing the complete 3-bundle fan and sculpted greater-trochanter tendon.
+
 ## [0.3.1] - 2026-12-17
 
 ### Changed

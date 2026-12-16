@@ -1623,6 +1623,11 @@ export function resolveCanonicalMeshName(rawName: string): string {
   if (CATALOG_BY_MESH.has(strippedSuffix.replace(/_/g, ' '))) {
     return strippedSuffix.replace(/_/g, ' ');
   }
+  const gastroMatch = /^(medial|lateral) head of (left|right) gastrocnemius$/i.exec(spaced.trim());
+  if (gastroMatch) {
+    const parent = `${gastroMatch[2].toLowerCase()} gastrocnemius`;
+    if (CATALOG_BY_MESH.has(parent)) return parent;
+  }
   const byNorm = CANONICAL_BY_NORMALIZED.get(normalizeMeshLookupKey(rawName));
   if (byNorm) return byNorm;
   const byNormStripped = CANONICAL_BY_NORMALIZED.get(normalizeMeshLookupKey(strippedSuffix));
@@ -1637,7 +1642,27 @@ export const BONE_COUNT = ANATOMY_CATALOG.filter((x) => x.kind === 'bone').lengt
 
 export function getStructure(meshName: string | null): StructureRecord | null {
   if (!meshName) return null;
-  return CATALOG_BY_MESH.get(meshName) ?? null;
+  const direct = CATALOG_BY_MESH.get(meshName);
+  if (direct) return direct;
+  if (meshName.toLowerCase() === 'linea alba') {
+    return {
+      meshName: 'linea alba',
+      fmaId: 'FMA19925',
+      conceptId: 'FMA19925',
+      bpId: 'ZANAT_LINEA_ALBA',
+      kind: 'muscle',
+      side: 'midline',
+      region: 'torso_core',
+      layer: 'superficial',
+      nameZh: '腹白线',
+      nameEn: 'Linea alba',
+      nameJa: '白線',
+      groupKey: 'linea_alba',
+      curated: false,
+      isTendon: true,
+    };
+  }
+  return null;
 }
 
 export function getMirrorMeshName(meshName: string): string | null {

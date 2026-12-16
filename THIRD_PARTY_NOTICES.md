@@ -2,14 +2,17 @@
 
 ## 1. 3D Anatomical Models (`public/models/` & `src/data/raw/`)
 
-- **BodyExplorer** (`JohanBellander/BodyExplorer`): MIT (code/packaging pipeline)
-  - Source: https://github.com/JohanBellander/BodyExplorer
-  - Files: `public/models/anatomy.glb` (467 muscles/tendons), `public/models/skeleton.glb` (201 bones), `src/data/raw/mesh_mapping.json`, `src/data/raw/bone_mapping.json`, `src/data/raw/filtered_muscles.json`
+- **Z-Anatomy — The Libre 3D Atlas of Anatomy** (Gauthier Kervyn et al.): **CC BY-SA 4.0**
+  - Source: https://github.com/Z-Anatomy/Models-of-human-anatomy
+  - Primary sculpted 3D anatomical meshes exported reproducibly via `scripts/export-zanatomy-glb.py`:
+    - `public/models/anatomy.glb` (493 sculpted muscles, tendons & aponeuroses with baked `COLOR_0` tendon weights and 3D cavity AO)
+    - `public/models/skeleton.glb` (275 sculpted bones & costal cartilages)
+    - `public/models/sacrum_coccyx.glb` (`sacrum` FMA16202 + `coccyx` FMA20225)
 - **BodyParts3D** (Database Center for Life Science, DBCLS, The University of Tokyo): **CC BY-SA 2.1 Japan**
-  - Upstream anatomical mesh geometry and FMA/BP3D ontology identifiers.
-  - `public/models/sacrum_coccyx.glb` (`sacrum` FMA16202 + `coccyx` FMA20225) generated reproducibly via `scripts/build-sacrum-coccyx-glb.py` from BodyParts3D `FJ6484` Sacrum (`https://commons.wikimedia.org/wiki/File:BodyParts3D_FJ6484_Sacrum.stl`, CC BY-SA 2.1 Japan).
-- **Z-Anatomy**: **CC BY-SA 4.0**
-  - Upstream anatomical mesh refinements and labeling.
+  - Upstream anatomical dataset and FMA/BP3D ontology identifiers from which Z-Anatomy meshes are derived.
+- **BodyExplorer** (`JohanBellander/BodyExplorer`): MIT (metadata/ontology mapping reference)
+  - Source: https://github.com/JohanBellander/BodyExplorer
+  - Files: `src/data/raw/mesh_mapping.json`, `src/data/raw/bone_mapping.json`, `src/data/raw/filtered_muscles.json`
 
 Any redistribution of the 3D mesh assets under `public/models/` must preserve attribution and ShareAlike obligations under CC BY-SA.
 
